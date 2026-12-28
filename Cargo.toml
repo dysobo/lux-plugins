@@ -1,0 +1,31 @@
+[package]
+name = "lux-plugins"
+version = "0.1.5"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[dependencies]
+axum = "0.8"
+base64 = "0.22"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+hmac = "0.12"
+lettre = { version = "0.11.23", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "ring", "webpki-roots"] }
+lux-plugin-protocol = { git = "https://github.com/Qoo-330ml/Lux.git", rev = "cac6540e7cd75ab7d9393cf60eccbc7ada5369d0" }
+md-5 = "0.11"
+rand_core = { version = "0.6", features = ["getrandom"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "socks", "stream", "system-proxy"] }
+quick-xml = "0.38"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+sha2 = "0.10"
+time = { version = "0.3", features = ["formatting", "parsing"] }
+tokio = { version = "1", features = ["io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lib]
+name = "luxd"
+path = "src/lib.rs"
