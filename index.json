@@ -215,6 +215,41 @@
       ]
     },
     {
+      "id": "org.hexgate.hdhive",
+      "name": "影巢（RE0 / HDHive）影视库",
+      "description": "影巢（RE0 / HDHive）影视库资源源（多渠道 OAuth 登录、自动签到、积分与周免额度看板、官方 RSS 榜单与网盘分享转存）",
+      "type": "vfs_source",
+      "category": "SOURCE",
+      "version": "0.4.3",
+      "runtime": "process",
+      "transport": "uds-http",
+      "providerKey": null,
+      "aliases": [
+        "hdhive"
+      ],
+      "compatibleEditions": [
+        "lux-hexgate"
+      ],
+      "capabilities": [
+        "vfs.source"
+      ],
+      "manifestUrl": "https://raw.githubusercontent.com/dysobo/lux-plugins/main/hexgate/hdhive/manifest.json",
+      "packages": [
+        {
+          "platform": "linux",
+          "arch": "x86_64",
+          "url": "https://github.com/dysobo/lux-plugins/releases/download/hexgate.hdhive/org.hexgate.hdhive-0.4.3-linux-x86_64.zip",
+          "sha256": "3e736d89b1e51277376a65d4054715c10a986ed55c57dcc7f7044d3974cfc80e"
+        },
+        {
+          "platform": "linux",
+          "arch": "aarch64",
+          "url": "https://github.com/dysobo/lux-plugins/releases/download/hexgate.hdhive/org.hexgate.hdhive-0.4.3-linux-aarch64.zip",
+          "sha256": "7667bda31f149bf629e36ecd58359d99e4db27dc83c02ec449d5cb00907c37ac"
+        }
+      ]
+    },
+    {
       "id": "org.hexgate.openlist",
       "name": "OpenList / AList",
       "description": "OpenList / AList 聚合存储驱动（支持原生 Token 登录、自动续签与直链 302 播放）",

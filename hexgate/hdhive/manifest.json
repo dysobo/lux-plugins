@@ -1,0 +1,30 @@
+{
+  "schema": "hexgate.plugin.v1",
+  "id": "hdhive",
+  "unified_id": "org.hexgate.hdhive",
+  "category": "source",
+  "display_name": "影巢（RE0 / HDHive）影视库",
+  "description": "影巢（RE0 / HDHive）影视库资源源（多渠道 OAuth 登录、自动签到、积分与周免额度看板、官方 RSS 榜单与网盘分享转存）",
+  "version": "0.4.3",
+  "protocol": "lux-uds.v1",
+  "api_version": "vfs.v1",
+  "transport": "uds-http",
+  "binary": "hexgate-source-hdhive",
+  "compatibleEditions": [
+    "lux-hexgate"
+  ],
+  "artifacts": {
+    "linux/amd64": {
+      "url": "https://github.com/dysobo/lux-plugins/releases/download/hexgate.hdhive/org.hexgate.hdhive-0.4.3-linux-x86_64.zip",
+      "sha256": "3e736d89b1e51277376a65d4054715c10a986ed55c57dcc7f7044d3974cfc80e",
+      "size": 3232389,
+      "released_at": "2026-12-28T06:38:58Z"
+    },
+    "linux/arm64": {
+      "url": "https://github.com/dysobo/lux-plugins/releases/download/hexgate.hdhive/org.hexgate.hdhive-0.4.3-linux-aarch64.zip",
+      "sha256": "7667bda31f149bf629e36ecd58359d99e4db27dc83c02ec449d5cb00907c37ac",
+      "size": 2914255,
+      "released_at": "2026-12-28T06:38:58Z"
+    }
+  }
+}

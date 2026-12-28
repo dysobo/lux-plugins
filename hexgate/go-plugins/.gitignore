@@ -1,0 +1,16 @@
+# Build & packaging outputs
+/dist/
+/bin/
+*.tar.gz
+*.zip
+*.log
+
+# Local Go workspace override (optional)
+/go.work
+/go.work.sum
+
+# OS / Editor
+.DS_Store
+.idea/
+.vscode/
+*.swp

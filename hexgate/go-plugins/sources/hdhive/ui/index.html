@@ -1,0 +1,1292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>影巢榜单与权益</title>
+<style>
+  :root {
+    --bg: var(--color-background, #0f172a);
+    --fg: var(--color-foreground, #e2e8f0);
+    --card: var(--color-card, #1e293b);
+    --muted: var(--color-muted, rgba(148,163,184,.14));
+    --muted-fg: var(--color-muted-foreground, #94a3b8);
+    --border: var(--color-border, rgba(148,163,184,.24));
+    --primary: var(--color-primary, #6366f1);
+    --primary-fg: var(--color-primary-foreground, #ffffff);
+    --success: #10b981;
+    --warning: #f59e0b;
+    --danger: #ef4444;
+    --blue: #3b82f6;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    font-size: 12px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  button, select, input { font: inherit; color: inherit; }
+  .shell { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+  .header {
+    padding: 12px 16px 10px;
+    background: var(--card);
+    flex-shrink: 0;
+  }
+  .header-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+  }
+  .header-heading { min-width: 0; flex: 1 1 220px; }
+  .header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .storage-picker {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted-fg);
+    font-size: 11px;
+  }
+  .storage-picker .select { min-width: 96px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .between { justify-content: space-between; }
+  .title { font-size: 14px; font-weight: 600; margin: 0; line-height: 1.3; }
+  .sub { font-size: 11px; color: var(--muted-fg); margin: 2px 0 0; line-height: 1.4; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    height: 28px; padding: 0 10px;
+    border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--fg); cursor: pointer;
+    font-size: 12px; font-weight: 500; white-space: nowrap;
+    transition: opacity .15s, background .15s, border-color .15s;
+  }
+  .btn:hover:not(:disabled) { background: var(--muted); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-primary {
+    background: var(--primary); color: var(--primary-fg); border-color: transparent;
+  }
+  .btn-primary:hover:not(:disabled) { opacity: .9; background: var(--primary); }
+  .btn-sm { height: 26px; padding: 0 9px; font-size: 11.5px; }
+  .input, .select {
+    height: 30px; padding: 0 10px;
+    border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--fg);
+    font-size: 12px; outline: none;
+    min-width: 0;
+  }
+  .input:focus, .select:focus { border-color: var(--primary); }
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 1px 7px; border-radius: 999px;
+    font-size: 10.5px; line-height: 1.5; border: 1px solid var(--border);
+    background: var(--bg); color: var(--fg); white-space: nowrap;
+  }
+  .badge-success { border-color: rgba(16,185,129,.35); background: rgba(16,185,129,.12); color: #10b981; }
+  .badge-warning { border-color: rgba(245,158,11,.35); background: rgba(245,158,11,.12); color: #f59e0b; }
+  .badge-danger  { border-color: rgba(239,68,68,.35); background: rgba(239,68,68,.12); color: #ef4444; }
+  .badge-blue    { border-color: rgba(59,130,246,.35); background: rgba(59,130,246,.12); color: #3b82f6; }
+  .quota-box {
+    margin-top: 10px; padding: 10px 12px;
+    border-radius: 10px; border: 1px solid var(--border);
+    background: var(--muted);
+  }
+  .dash-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+  }
+  .dash-identity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 6px;
+    min-width: 0;
+  }
+  .dash-name {
+    font-size: 13px;
+    font-weight: 600;
+    margin-right: 2px;
+  }
+  .dash-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .stat-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    min-width: 0;
+  }
+  .stat-label { font-size: 10.5px; color: var(--muted-fg); line-height: 1.3; }
+  .stat-val-row { display: flex; align-items: baseline; gap: 3px; flex-wrap: wrap; }
+  .stat-val { font-size: 13.5px; font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; }
+  .stat-sub { font-size: 10.5px; color: var(--muted-fg); font-variant-numeric: tabular-nums; }
+  .dash-checkin {
+    margin-top: 7px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--border);
+    font-size: 11px;
+    color: var(--muted-fg);
+    line-height: 1.4;
+  }
+  .tablist {
+    display: flex; align-items: center; gap: 4px;
+    padding: 0 16px;
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .tablist::-webkit-scrollbar { display: none; }
+  .tab {
+    position: relative; flex: none;
+    height: 36px; padding: 0 14px;
+    border: none; border-radius: 8px 8px 0 0;
+    background: transparent; color: var(--muted-fg);
+    cursor: pointer; font-size: 12.5px; font-weight: 500;
+  }
+  .tab:hover { color: var(--fg); background: var(--muted); }
+  .tab[aria-selected="true"] {
+    color: var(--primary);
+    font-weight: 600;
+  }
+  .tab[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 10px 0;
+    border-block-end: 2.5px solid var(--primary);
+    border-radius: 2px 2px 0 0;
+  }
+  .body {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 16px;
+  }
+  .stack { display: flex; flex-direction: column; gap: 10px; }
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .filter-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 360px;
+    min-width: 0;
+  }
+  .filter-selects {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .filter-input {
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+  .filter-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .rss-card {
+    border-radius: 12px; border: 1px solid var(--border);
+    background: var(--card); padding: 12px 14px;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .rss-card:hover { border-color: rgba(99,102,241,.45); }
+  .rss-card-layout {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .rss-card-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .rss-card-content {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .rss-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 6px;
+  }
+  .rss-card-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    word-break: break-word;
+    color: var(--fg);
+  }
+  .rss-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    margin-top: 6px;
+    font-size: 11px;
+    color: var(--muted-fg);
+    line-height: 1.4;
+  }
+  .meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    white-space: nowrap;
+  }
+  .slug-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--muted);
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .rss-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    align-self: center;
+  }
+  .rank-pill {
+    min-width: 36px; height: 24px; padding: 0 7px;
+    border-radius: 7px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--fg);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .rank-top {
+    border-color: rgba(245,158,11,.45);
+    background: rgba(245,158,11,.14);
+    color: #f59e0b;
+  }
+  .quote-strip {
+    margin-top: 8px; padding: 7px 10px;
+    border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg); font-size: 11px;
+  }
+  .muted { color: var(--muted-fg); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+  .err-banner {
+    padding: 8px 12px; border-radius: 8px;
+    border: 1px solid rgba(239,68,68,.35); background: rgba(239,68,68,.1);
+    color: #ef4444;
+  }
+  .warn-banner {
+    padding: 7px 10px; border-radius: 8px;
+    border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.1);
+    color: #f59e0b; font-size: 11px;
+  }
+  .empty { text-align: center; padding: 40px 16px; color: var(--muted-fg); }
+  .link-btn {
+    border: none; background: transparent; color: var(--primary);
+    cursor: pointer; padding: 0; font-size: 11px; text-decoration: underline;
+    white-space: nowrap;
+  }
+
+  /* Responsive mobile layout (< 680px): unified scroll + stacked cards */
+  @media (max-width: 680px) {
+    html, body {
+      height: auto;
+      min-height: 100%;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .shell {
+      height: auto;
+      min-height: 100%;
+    }
+    .header {
+      padding: 10px 12px 10px;
+    }
+    .sub { display: none; }
+    .header-top {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+    }
+    .header-heading { flex: none; }
+    .header-actions {
+      width: 100%;
+      gap: 6px;
+    }
+    .storage-picker {
+      flex: 1 1 100%;
+      justify-content: space-between;
+    }
+    .storage-picker .select {
+      flex: 1;
+      height: 30px;
+    }
+    .header-actions > .btn {
+      flex: 1;
+      height: 30px;
+    }
+    .quota-box {
+      margin-top: 8px;
+      padding: 9px 10px;
+    }
+    .dash-stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .tablist {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      padding: 0 12px;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+    .tab {
+      flex: 1;
+      text-align: center;
+      height: 38px;
+    }
+    .body {
+      flex: none;
+      overflow: visible;
+      padding: 10px 12px 16px;
+    }
+    .filter-bar {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+    }
+    .filter-controls {
+      flex: none;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+    }
+    .filter-selects {
+      width: 100%;
+    }
+    .filter-selects .select {
+      flex: 1;
+      height: 32px;
+    }
+    .filter-input {
+      flex: none;
+      width: 100%;
+      height: 32px;
+    }
+    .filter-meta {
+      width: 100%;
+      padding-top: 2px;
+    }
+    .rss-card {
+      padding: 12px;
+    }
+    .rss-card-layout {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+    }
+    .rss-card-main {
+      gap: 8px;
+    }
+    .rss-card-title {
+      font-size: 14px;
+    }
+    .rss-card-actions {
+      width: 100%;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      align-self: stretch;
+    }
+    .rss-card-actions .btn {
+      flex: 1;
+      height: 31px;
+      padding: 0 6px;
+      font-size: 12px;
+    }
+  }
+
+  /* Native <dialog> modal following Modern Web Guidance */
+  dialog.confirm-dialog {
+    width: min(440px, calc(100vw - 32px));
+    padding: 16px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--fg);
+    box-shadow: 0 20px 50px rgba(0,0,0,.45);
+  }
+  dialog.confirm-dialog:modal {
+    overscroll-behavior: contain;
+  }
+  dialog.confirm-dialog::backdrop {
+    background: rgba(2, 6, 23, .58);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+  dialog.confirm-dialog h1 {
+    margin: 0 0 4px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+</style>
+</head>
+<body>
+  <div id="app" class="shell"></div>
+
+  <dialog id="unlock-dialog" class="confirm-dialog" closedby="any" aria-labelledby="unlock-dialog-title">
+    <h1 id="unlock-dialog-title">确认解锁影巢资源</h1>
+    <div id="unlock-dialog-body"></div>
+    <form method="dialog" class="row" style="justify-content:flex-end;margin-top:14px">
+      <button type="submit" value="cancel" class="btn" autofocus>取消</button>
+      <button type="submit" value="confirm" id="unlock-dialog-confirm-btn" class="btn btn-primary">确认解锁</button>
+    </form>
+  </dialog>
+
+<script>
+(() => {
+  const CHANNEL = "hexgate-plugin-bridge";
+  const pending = new Map();
+  let seq = 0;
+
+  function applyTheme(theme) {
+    if (!theme || typeof theme !== "object") return;
+    const root = document.documentElement;
+    if (theme.mode === "light") {
+      root.style.setProperty("--bg", "#ffffff");
+      root.style.setProperty("--fg", "#0f172a");
+      root.style.setProperty("--card", "#f8fafc");
+      root.style.setProperty("--muted", "rgba(15,23,42,.05)");
+      root.style.setProperty("--muted-fg", "#64748b");
+      root.style.setProperty("--border", "rgba(15,23,42,.12)");
+    } else {
+      root.style.setProperty("--bg", "#0f172a");
+      root.style.setProperty("--fg", "#e2e8f0");
+      root.style.setProperty("--card", "#1e293b");
+      root.style.setProperty("--muted", "rgba(148,163,184,.12)");
+      root.style.setProperty("--muted-fg", "#94a3b8");
+      root.style.setProperty("--border", "rgba(148,163,184,.22)");
+    }
+    if (theme.tokens && typeof theme.tokens === "object") {
+      for (const [k, v] of Object.entries(theme.tokens)) {
+        if (k.startsWith("--") && typeof v === "string" && v) {
+          root.style.setProperty(k, v);
+        }
+      }
+    }
+  }
+
+  function callBridge(type, payload) {
+    return new Promise((resolve, reject) => {
+      const id = "m_" + (++seq) + "_" + Date.now();
+      const timer = setTimeout(() => {
+        if (pending.has(id)) {
+          pending.delete(id);
+          reject(new Error("宿主响应超时: " + type));
+        }
+      }, 45000);
+      pending.set(id, { resolve, reject, timer });
+      window.parent.postMessage({ channel: CHANNEL, id, type, payload }, "*");
+    });
+  }
+
+  function notify(text, variant = "info") {
+    callBridge("notify", { text, variant }).catch(() => {});
+  }
+
+  async function callAction(action, params = {}) {
+    const res = await callBridge("action", { action, params });
+    if (res && res.ok === false) {
+      throw new Error(res.error || res.message || ("调用 " + action + " 失败"));
+    }
+    return {
+      message: String((res && res.message) || ""),
+      data: (res && res.data) || {},
+    };
+  }
+
+  function esc(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function shortSlug(slug) {
+    const s = String(slug || "").trim();
+    if (s.length <= 16) return s;
+    return s.slice(0, 8) + "…" + s.slice(-6);
+  }
+
+  function fmtDateTime(raw) {
+    if (!raw) return "";
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return String(raw).slice(0, 16);
+    const pad = n => String(n).padStart(2, "0");
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+
+  function fmtDateShort(raw) {
+    if (!raw) return "";
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return String(raw).slice(0, 10);
+    const pad = n => String(n).padStart(2, "0");
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  }
+
+  function websiteLabel(w) {
+    const map = {
+      "115": "115",
+      "123": "123云盘",
+      "quark": "夸克",
+      "aliPan": "阿里",
+      "baiDu": "百度",
+      "xunLei": "迅雷",
+      "139": "移动",
+      "189": "天翼",
+      "guangYa": "光鸭",
+      "pikPak": "PikPak",
+      "uc": "UC",
+      "magnet": "磁力",
+      "ed2k": "ED2K",
+    };
+    return map[w] || w || "未知";
+  }
+
+  const state = {
+    initialized: false,
+    instanceId: "",
+    // Account & storage
+    account: null,
+    accountLoading: false,
+    accountError: "",
+    checkinBusy: false,
+    storages: [],
+    storageId: "",
+    // RSS feed state
+    feed: "site-most-unlocked",
+    website: "115",
+    mediaType: "",
+    filterText: "",
+    rssLoading: false,
+    rssError: "",
+    rssMeta: null,
+    rssItems: [],
+    // Per-slug quote / unlock / status caches
+    quotes: {},
+    quotingSlug: "",
+    busyKey: "",
+    unlockedLinks: {},
+    doneMessages: {},
+    pendingUnlock: null,
+  };
+
+  function supportsQuote() {
+    if (state.account && typeof state.account.supports_share_detail === "boolean") {
+      return state.account.supports_share_detail;
+    }
+    if (state.rssMeta && typeof state.rssMeta.supports_share_detail === "boolean") {
+      return state.rssMeta.supports_share_detail;
+    }
+    return false;
+  }
+
+  async function loadAccount() {
+    state.accountLoading = true;
+    state.accountError = "";
+    render();
+    try {
+      const { data } = await callAction("account_info", {});
+      state.account = data;
+    } catch (err) {
+      state.accountError = err.message || "查询影巢账号与权益失败";
+    } finally {
+      state.accountLoading = false;
+      render();
+    }
+  }
+
+  async function handleCheckin() {
+    state.checkinBusy = true;
+    render();
+    try {
+      const { message } = await callAction("checkin", {});
+      notify(message || "签到完成", "success");
+      await loadAccount();
+    } catch (err) {
+      notify(err.message || "签到失败", "error");
+    } finally {
+      state.checkinBusy = false;
+      render();
+    }
+  }
+
+  async function loadStorageMeta() {
+    try {
+      const meta = await callBridge("search_meta").catch(() => null);
+      if (meta && Array.isArray(meta.storages)) {
+        state.storages = meta.storages.filter(s => s.supports_share_transfer || s.supports_offline_download);
+        const matchStorage = raw => {
+          const t = String(raw || "").trim().toLowerCase();
+          if (!t) return "";
+          const found = state.storages.find(
+            s => s.id.toLowerCase() === t || s.name.toLowerCase() === t || (s.aliases || []).some(a => a.toLowerCase() === t)
+          );
+          return found ? found.id : "";
+        };
+        state.storageId =
+          matchStorage(meta.preferred_storage_id) ||
+          matchStorage(meta.defaults && meta.defaults.storage_id) ||
+          (state.storages[0] ? state.storages[0].id : "");
+        render();
+      }
+    } catch {}
+  }
+
+  async function loadRSS(force = false) {
+    state.rssLoading = true;
+    state.rssError = "";
+    render();
+    try {
+      const params = {
+        feed: state.feed,
+        website: state.website,
+        force: Boolean(force),
+      };
+      if (state.mediaType) params.media_type = state.mediaType;
+      const { data } = await callAction("rss_feed", params);
+      state.rssMeta = data;
+      state.rssItems = Array.isArray(data.items) ? data.items : [];
+    } catch (err) {
+      state.rssError = err.message || "加载影巢官方 RSS 榜单失败";
+      state.rssItems = [];
+    } finally {
+      state.rssLoading = false;
+      render();
+    }
+  }
+
+  async function quoteItem(slug, silent = false) {
+    if (!slug) return null;
+    state.quotingSlug = slug;
+    render();
+    try {
+      const { data } = await callAction("quote_share", { slug });
+      state.quotes[slug] = data;
+      if (!silent) {
+        if (data.is_unlocked || data.local_unlocked) {
+          notify("该资源已解锁（0 积分）", "success");
+        } else if (data.is_free_for_user === true || data.actual_unlock_points === 0) {
+          notify("当前账号可免费/周免解锁", "success");
+        } else if (typeof data.actual_unlock_points === "number") {
+          notify("实时询价：需消耗 " + data.actual_unlock_points + " 积分", "info");
+        } else if (typeof data.unlock_points === "number") {
+          notify("标价 " + data.unlock_points + " 积分", "info");
+        }
+      }
+      return data;
+    } catch (err) {
+      if (!silent) notify(err.message || "询价失败", "error");
+      return null;
+    } finally {
+      if (state.quotingSlug === slug) state.quotingSlug = "";
+      render();
+    }
+  }
+
+  function resolveQuoteCost(item, quote) {
+    if (item.local_unlocked || state.unlockedLinks[item.slug]) {
+      return { unlocked: true, free: true, costKnown: true, cost: 0 };
+    }
+    if (!quote) {
+      return { unlocked: false, free: false, costKnown: false, cost: 0 };
+    }
+    if (quote.is_unlocked || quote.local_unlocked) {
+      return { unlocked: true, free: true, costKnown: true, cost: 0 };
+    }
+    if (quote.is_free_for_user === true) {
+      return { unlocked: false, free: true, costKnown: true, cost: 0 };
+    }
+    if (typeof quote.actual_unlock_points === "number") {
+      return { unlocked: false, free: quote.actual_unlock_points === 0, costKnown: true, cost: quote.actual_unlock_points };
+    }
+    if (typeof quote.unlock_points === "number") {
+      return { unlocked: false, free: quote.unlock_points === 0, costKnown: true, cost: quote.unlock_points };
+    }
+    return { unlocked: false, free: false, costKnown: false, cost: 0 };
+  }
+
+  async function requestItemAction(item, mode) {
+    if (!item || !item.slug) return;
+    if (mode === "transfer" && !state.storageId) {
+      notify("请先在右上角选择 115 目标存储", "warning");
+      return;
+    }
+    let quote = state.quotes[item.slug] || null;
+    let info = resolveQuoteCost(item, quote);
+
+    // 若尚未解锁、尚未询价且当前渠道支持实时询价，先自动询价一次再决策
+    if (!info.unlocked && !quote && supportsQuote()) {
+      quote = await quoteItem(item.slug, true);
+      info = resolveQuoteCost(item, quote);
+    }
+
+    if (info.unlocked || (info.costKnown && info.free)) {
+      await executeUnlockAndDeliver(item, mode, quote);
+      return;
+    }
+
+    openConfirmDialog({
+      item,
+      mode,
+      quote,
+      costKnown: info.costKnown,
+      cost: info.cost,
+    });
+  }
+
+  function openConfirmDialog(ctx) {
+    const dialog = document.getElementById("unlock-dialog");
+    const bodyEl = document.getElementById("unlock-dialog-body");
+    const confirmBtn = document.getElementById("unlock-dialog-confirm-btn");
+    if (!dialog || !bodyEl || !confirmBtn) return;
+
+    state.pendingUnlock = ctx;
+    const item = ctx.item;
+    const quote = ctx.quote || {};
+    const displayTitle = quote.title || item.title;
+
+    let html = '<p class="muted" style="margin:0 0 10px;font-size:11px">解锁成功后会自动缓存到本地，同一资源再次复制或转存不会重复扣分。</p>';
+    html += '<div class="quota-box" style="margin-top:0">';
+    html += '<div style="font-weight:600">' + esc(displayTitle) + (item.year ? " (" + esc(item.year) + ")" : "") + '</div>';
+    html += '<div class="row" style="margin-top:6px;gap:6px">';
+    if (ctx.costKnown && ctx.cost > 0) {
+      html += '<span class="badge badge-warning">消耗 ' + esc(ctx.cost) + ' 积分</span>';
+    } else {
+      html += '<span class="badge badge-warning">费用未知（可能消耗积分）</span>';
+    }
+    html += '<span class="badge">' + esc(websiteLabel(quote.website || item.website)) + '</span>';
+    if (quote.share_size) html += '<span class="badge">' + esc(quote.share_size) + '</span>';
+    if (Array.isArray(quote.video_resolution) && quote.video_resolution.length > 0) {
+      html += '<span class="badge badge-blue">' + esc(quote.video_resolution.join("/")) + '</span>';
+    }
+    html += '</div></div>';
+    if (!ctx.costKnown) {
+      html += '<div class="warn-banner" style="margin-top:10px">当前渠道不支持 /shares 实时询价（或询价失败），确认后将直接发起手动解锁并按站内规则扣分或使用周免额度。</div>';
+    }
+    if (state.account && typeof state.account.points === "number") {
+      html += '<div class="muted" style="margin-top:8px;font-size:11px">当前账号余额：<strong>' + esc(state.account.points) + ' 积分</strong></div>';
+    }
+
+    bodyEl.innerHTML = html;
+    confirmBtn.textContent = ctx.mode === "transfer" ? "确认解锁并转存 115" : "确认解锁并复制";
+    dialog.returnValue = "";
+    dialog.showModal();
+  }
+
+  async function executeUnlockAndDeliver(item, mode, quote) {
+    const slug = item.slug;
+    state.busyKey = slug + ":" + mode;
+    render();
+    try {
+      let cached = state.unlockedLinks[slug];
+      let url = cached ? cached.url : "";
+      let receiveCode = cached ? cached.receiveCode : "";
+      let unlockMsg = "";
+
+      if (!url) {
+        const { message, data } = await callAction("unlock_share", { slug, allow_paid: true });
+        url = String(data.url || data.magnet || "");
+        receiveCode = String(data.receive_code || "");
+        unlockMsg = message || "解锁成功";
+        if (!url) throw new Error("解锁成功但未返回有效链接");
+        state.unlockedLinks[slug] = { url, receiveCode };
+        item.local_unlocked = true;
+        if (state.quotes[slug]) {
+          state.quotes[slug].is_unlocked = true;
+          state.quotes[slug].local_unlocked = true;
+        }
+      }
+
+      if (mode === "copy") {
+        const txt = receiveCode && !url.toLowerCase().includes("password=")
+          ? url + " 提取码: " + receiveCode
+          : url;
+        await callBridge("copy_text", { text: txt, notify: false });
+        state.doneMessages[slug] = "已复制链接";
+        notify((unlockMsg ? unlockMsg + "，" : "") + "已复制到剪贴板", "success");
+        loadAccount();
+        return;
+      }
+
+      const lower = url.toLowerCase();
+      const isOffline = lower.startsWith("magnet:?") || lower.startsWith("ed2k://");
+      const payload = {
+        url,
+        receive_code: receiveCode || undefined,
+        title: (quote && quote.title) || item.title,
+        target: isOffline ? "cloud_offline" : "share_transfer",
+        storage_id: state.storageId || undefined,
+      };
+      if (quote && Number(quote.tmdb_id) > 0) {
+        payload.media_hint = {
+          tmdb_id: Number(quote.tmdb_id),
+          media_type: quote.media_type === "tv" ? "tv" : "movie",
+          title: item.title,
+          year: item.year || undefined,
+        };
+      }
+      const resp = await callBridge("submit_link", payload);
+      const doneText = String((resp && resp.message) || (isOffline ? "已提交 115 云端离线" : "已提交 115 分享转存"));
+      state.doneMessages[slug] = doneText;
+      notify(doneText, "success");
+      loadAccount();
+    } catch (err) {
+      notify(err.message || "解锁或投递失败", "error");
+    } finally {
+      state.busyKey = "";
+      render();
+    }
+  }
+
+  function renderDashboard() {
+    if (state.accountError) {
+      return '<div class="err-banner" style="margin-top:10px">' + esc(state.accountError) + '</div>';
+    }
+    const a = state.account;
+    if (!a) {
+      return '<div class="quota-box muted">' + (state.accountLoading ? "正在同步影巢账号与周免额度..." : "尚未获取账号信息，点击右上角刷新") + '</div>';
+    }
+    const name = a.nickname || a.username || ("UID " + a.user_id);
+    let weeklyBadge = '<span class="badge">周免：当前渠道未提供</span>';
+    if (a.weekly_free_unlimited) {
+      weeklyBadge = '<span class="badge badge-success">本周免费：不限</span>';
+    } else if (typeof a.weekly_free_remaining === "number" && typeof a.weekly_free_limit === "number") {
+      const cls = a.weekly_free_remaining > 0 ? "badge-success" : "badge-danger";
+      weeklyBadge = '<span class="badge ' + cls + '">本周免费剩余 ' + esc(a.weekly_free_remaining) + ' / ' + esc(a.weekly_free_limit) + '</span>';
+    }
+
+    let html = '<div class="quota-box">';
+    html += '<div class="dash-top">';
+    html += '<div class="dash-identity">';
+    html += '<span class="dash-name">' + esc(name) + '</span>';
+    html += a.vip
+      ? '<span class="badge badge-warning">VIP' + (a.vip_until ? " · 至 " + esc(fmtDateShort(a.vip_until)) : "") + '</span>'
+      : '<span class="badge">普通账号</span>';
+    html += '<span class="badge badge-blue">' + esc(a.channel_name || a.channel) + '</span>';
+    html += a.supports_share_detail
+      ? '<span class="badge badge-success">支持实时询价</span>'
+      : '<span class="badge">不支持 /shares 询价</span>';
+    html += weeklyBadge;
+    html += '</div>';
+    html += '</div>';
+    html += '<div class="dash-stats">';
+    html += '<div class="stat-cell"><span class="stat-label">当前积分</span><div class="stat-val-row"><span class="stat-val">' + esc(a.points) + '</span></div></div>';
+    html += '<div class="stat-cell"><span class="stat-label">今日已耗</span><div class="stat-val-row"><span class="stat-val">' + esc(a.today_spent_points ?? 0) + '</span><span class="stat-sub">/ ' + esc(a.daily_point_budget ?? 0) + '</span></div></div>';
+    html += '<div class="stat-cell"><span class="stat-label">连续签到</span><div class="stat-val-row"><span class="stat-val">' + esc(a.consecutive_signin ?? 0) + '</span><span class="stat-sub">天</span></div></div>';
+    html += '<div class="stat-cell"><span class="stat-label">本地缓存</span><div class="stat-val-row"><span class="stat-val">' + esc(a.cached_unlocked_count ?? 0) + '</span><span class="stat-sub">条</span></div></div>';
+    html += '</div>';
+    if (a.last_checkin_date || a.last_checkin_result) {
+      html += '<div class="dash-checkin">最近签到：' + esc(a.last_checkin_date || "-") + (a.last_checkin_result ? " · " + esc(a.last_checkin_result) : "") + '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function renderQuoteStrip(slug) {
+    const q = state.quotes[slug];
+    if (!q) return "";
+    let html = '<div class="quote-strip"><div class="row" style="gap:6px">';
+    if (q.is_unlocked || q.local_unlocked) {
+      html += '<span class="badge badge-success">已解锁 · 0 积分</span>';
+    } else if (q.is_free_for_user === true) {
+      html += '<span class="badge badge-success">当前账号免费 / 周免</span>';
+    } else if (typeof q.actual_unlock_points === "number") {
+      html += '<span class="badge ' + (q.actual_unlock_points > 0 ? "badge-warning" : "badge-success") + '">' + (q.actual_unlock_points > 0 ? "实时询价 " + esc(q.actual_unlock_points) + " 积分" : "免费") + '</span>';
+    } else if (typeof q.unlock_points === "number") {
+      html += '<span class="badge ' + (q.unlock_points > 0 ? "badge-warning" : "badge-success") + '">标价 ' + esc(q.unlock_points) + ' 积分</span>';
+    }
+    if (q.share_size) html += '<span class="badge">' + esc(q.share_size) + '</span>';
+    if (Array.isArray(q.video_resolution) && q.video_resolution.length > 0) {
+      html += '<span class="badge badge-blue">' + esc(q.video_resolution.join(" / ")) + '</span>';
+    }
+    if (Array.isArray(q.source) && q.source.length > 0) {
+      html += '<span class="badge">' + esc(q.source.join(" / ")) + '</span>';
+    }
+    if (Array.isArray(q.subtitle_language) && q.subtitle_language.length > 0) {
+      html += '<span class="badge badge-success">' + esc(q.subtitle_language.join(" / ")) + '</span>';
+    }
+    html += '</div>';
+    const extra = [];
+    if (q.title) extra.push(q.title);
+    if (q.remark) extra.push("备注：" + q.remark);
+    if (extra.length > 0) {
+      html += '<div class="muted" style="margin-top:4px">' + esc(extra.join(" · ")) + '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function renderRSSBody() {
+    const kw = state.filterText.trim().toLowerCase();
+    const visible = state.rssItems.filter(it => {
+      if (!kw) return true;
+      return (
+        String(it.title || "").toLowerCase().includes(kw) ||
+        String(it.raw_title || "").toLowerCase().includes(kw) ||
+        String(it.slug || "").toLowerCase().includes(kw) ||
+        String(it.year || "").includes(kw)
+      );
+    });
+
+    let html = '<div class="stack">';
+    html += '<div class="filter-bar">';
+    html += '<div class="filter-controls">';
+    html += '<div class="filter-selects">';
+    html += '<select class="select" id="media-filter" aria-label="影视类型">' +
+      opts([["", "全部类型"], ["movie", "仅电影"], ["tv", "仅剧集"]], state.mediaType) + '</select>';
+    html += '<select class="select" id="website-filter" aria-label="网盘来源">' +
+      opts([
+        ["115", "115 网盘"],
+        ["all", "全部网盘"],
+        ["123", "123 云盘"],
+        ["quark", "夸克网盘"],
+        ["aliPan", "阿里云盘"],
+        ["baiDu", "百度网盘"],
+        ["magnet", "磁力链接"],
+        ["ed2k", "ED2K"],
+      ], state.website) + '</select>';
+    html += '</div>';
+    html += '<input class="input filter-input" id="kw-filter" placeholder="按片名 / 年份 / slug 过滤当前 20 条..." value="' + esc(state.filterText) + '" />';
+    html += '</div>';
+    html += '<div class="filter-meta">';
+    html += '<span class="muted" style="font-size:11px">';
+    if (state.rssMeta && state.rssMeta.last_build_date) {
+      html += '更新于 ' + esc(fmtDateTime(state.rssMeta.last_build_date));
+    } else if (visible.length > 0) {
+      html += '共 ' + esc(visible.length) + ' 条';
+    }
+    html += '</span>';
+    html += '<button type="button" class="btn btn-sm" ' + (state.rssLoading ? "disabled" : "") + ' data-act="refresh-rss">' + (state.rssLoading ? "拉取中..." : "刷新榜单") + '</button>';
+    html += '</div></div>';
+
+    if (state.rssError) {
+      html += '<div class="err-banner">' + esc(state.rssError) + '</div>';
+    }
+    html += '<div id="rss-list-container" class="stack">' + renderRSSListInner(visible) + '</div>';
+    html += '</div>';
+    return html;
+  }
+
+  function getFilteredRSSItems() {
+    const kw = state.filterText.trim().toLowerCase();
+    return state.rssItems.filter(it => {
+      if (!kw) return true;
+      return (
+        String(it.title || "").toLowerCase().includes(kw) ||
+        String(it.raw_title || "").toLowerCase().includes(kw) ||
+        String(it.slug || "").toLowerCase().includes(kw) ||
+        String(it.year || "").includes(kw)
+      );
+    });
+  }
+
+  function renderRSSListInner(visible) {
+    let html = '';
+    if (state.rssLoading && state.rssItems.length === 0) {
+      html += '<div class="empty">正在拉取影巢官方 RSS 榜单...</div>';
+    } else if (visible.length === 0) {
+      html += '<div class="empty">' + (state.rssItems.length > 0 ? "当前过滤条件下无匹配条目" : "暂无 RSS 榜单条目") + '</div>';
+    } else {
+      const canQuote = supportsQuote();
+      for (let idx = 0; idx < visible.length; idx++) {
+        const it = visible[idx];
+        const quote = state.quotes[it.slug] || null;
+        const info = resolveQuoteCost(it, quote);
+        const isQuoting = state.quotingSlug === it.slug;
+        const isBusy = state.busyKey.startsWith(it.slug + ":");
+        const doneMsg = state.doneMessages[it.slug] || "";
+        const isMost = state.feed === "site-most-unlocked";
+
+        html += '<div class="rss-card">';
+        html += '<div class="rss-card-layout">';
+        html += '<div class="rss-card-main">';
+        if (isMost && it.rank > 0) {
+          html += '<span class="rank-pill ' + (it.rank <= 3 ? "rank-top" : "") + '">#' + esc(it.rank) + '</span>';
+        } else {
+          html += '<span class="rank-pill">NEW</span>';
+        }
+        html += '<div class="rss-card-content">';
+        html += '<div class="rss-card-head">';
+        html += '<span class="rss-card-title">' + esc(it.title) + '</span>';
+        if (it.year) html += '<span class="badge">' + esc(it.year) + '</span>';
+        if (it.media_type === "movie") html += '<span class="badge badge-blue">电影</span>';
+        else if (it.media_type === "tv") html += '<span class="badge badge-blue">剧集</span>';
+        html += '<span class="badge">' + esc(websiteLabel(it.website)) + '</span>';
+        if (info.unlocked) html += '<span class="badge badge-success">已解锁</span>';
+        html += '</div>';
+
+        html += '<div class="rss-card-meta">';
+        html += '<span class="meta-item">已解锁 ' + esc(it.unlock_count) + ' 次</span>';
+        if (it.pub_date_iso || it.pub_date) html += '<span class="meta-item">发布 ' + esc(fmtDateTime(it.pub_date_iso || it.pub_date)) + '</span>';
+        if (it.slug) html += '<span class="slug-chip mono" title="' + esc(it.slug) + '">' + esc(shortSlug(it.slug)) + '</span>';
+        if (it.detail_url) {
+          html += '<button type="button" class="link-btn" data-act="open-url" data-url="' + esc(it.detail_url) + '">站内页 ↗</button>';
+        }
+        html += '</div>';
+
+        if (doneMsg) {
+          html += '<div style="color:#10b981;font-size:11px;margin-top:5px">✓ ' + esc(doneMsg) + '</div>';
+        }
+        html += renderQuoteStrip(it.slug);
+        html += '</div></div>';
+
+        if (it.slug) {
+          html += '<div class="rss-card-actions">';
+          if (canQuote) {
+            html += '<button type="button" class="btn btn-sm" ' + ((isQuoting || isBusy) ? "disabled" : "") + ' data-act="quote" data-slug="' + esc(it.slug) + '">' + (isQuoting ? "询价中..." : (quote ? "重询价" : "实时询价")) + '</button>';
+          }
+          html += '<button type="button" class="btn btn-sm" ' + (isBusy ? "disabled" : "") + ' data-act="item-action" data-slug="' + esc(it.slug) + '" data-mode="copy">' + (info.unlocked ? "复制链接" : "解锁复制") + '</button>';
+          html += '<button type="button" class="btn btn-sm btn-primary" ' + ((isBusy || !state.storageId) ? "disabled" : "") + ' data-act="item-action" data-slug="' + esc(it.slug) + '" data-mode="transfer">' + (info.unlocked ? "转存 115" : "解锁转存") + '</button>';
+          html += '</div>';
+        }
+        html += '</div></div>';
+      }
+    }
+    return html;
+  }
+
+  function opts(list, cur) {
+    return list.map(([v, l]) => '<option value="' + esc(v) + '"' + (cur === v ? " selected" : "") + '>' + esc(l) + '</option>').join("");
+  }
+
+  function render() {
+    const app = document.getElementById("app");
+    if (!app) return;
+    const isMost = state.feed === "site-most-unlocked";
+
+    let html = '<div class="header"><div class="header-top"><div class="header-heading">';
+    html += '<h1 class="title">影巢榜单与权益</h1>';
+    html += '<p class="sub">账号积分与周免额度看板 · 官方公开 RSS 榜单（每 30 分钟更新，各 20 条）· 点选实时询价与解锁转存 115</p>';
+    html += '</div><div class="header-actions">';
+    if (state.storages.length > 0) {
+      html += '<label class="storage-picker"><span>115 目标</span><select class="select" id="storage-sel">';
+      for (const s of state.storages) {
+        html += '<option value="' + esc(s.id) + '"' + (s.id === state.storageId ? " selected" : "") + '>' + esc(s.name) + '</option>';
+      }
+      html += '</select></label>';
+    }
+    html += '<button type="button" class="btn" ' + (state.checkinBusy ? "disabled" : "") + ' data-act="checkin">' + (state.checkinBusy ? "签到中..." : "立即签到") + '</button>';
+    html += '<button type="button" class="btn" ' + (state.accountLoading ? "disabled" : "") + ' data-act="refresh-account">' + (state.accountLoading ? "刷新中..." : "刷新看板") + '</button>';
+    html += '</div></div>';
+
+    html += renderDashboard();
+    html += '</div>';
+
+    html += '<div class="tablist" role="tablist" aria-label="影巢官方 RSS 榜单">';
+    html += '<button type="button" role="tab" id="tab-most" class="tab" aria-selected="' + (isMost ? "true" : "false") + '" tabindex="' + (isMost ? "0" : "-1") + '" data-act="tab" data-feed="site-most-unlocked">站内最多解锁</button>';
+    html += '<button type="button" role="tab" id="tab-recent" class="tab" aria-selected="' + (!isMost ? "true" : "false") + '" tabindex="' + (!isMost ? "0" : "-1") + '" data-act="tab" data-feed="site-recent-updated">站内最近更新</button>';
+    html += '</div>';
+
+    html += '<div class="body" role="tabpanel" aria-labelledby="' + (isMost ? "tab-most" : "tab-recent") + '">' + renderRSSBody() + '</div>';
+    app.innerHTML = html;
+    bindEvents();
+  }
+
+  function findItemBySlug(slug) {
+    return state.rssItems.find(it => it.slug === slug) || null;
+  }
+
+  function bindEvents() {
+    const storageSel = document.getElementById("storage-sel");
+    if (storageSel) {
+      storageSel.addEventListener("change", e => {
+        state.storageId = e.target.value;
+        callBridge("set_storage_pref", { storage_id: state.storageId }).catch(() => {});
+        render();
+      });
+    }
+    const mediaFilter = document.getElementById("media-filter");
+    if (mediaFilter) {
+      mediaFilter.addEventListener("change", e => {
+        state.mediaType = e.target.value;
+        loadRSS(false);
+      });
+    }
+    const websiteFilter = document.getElementById("website-filter");
+    if (websiteFilter) {
+      websiteFilter.addEventListener("change", e => {
+        state.website = e.target.value;
+        loadRSS(false);
+      });
+    }
+    const kwFilter = document.getElementById("kw-filter");
+    if (kwFilter) {
+      const updateList = () => {
+        state.filterText = kwFilter.value;
+        const container = document.getElementById("rss-list-container");
+        if (container) {
+          container.innerHTML = renderRSSListInner(getFilteredRSSItems());
+          bindActionButtons(container);
+        }
+      };
+      kwFilter.addEventListener("input", e => {
+        if (e.isComposing) return;
+        updateList();
+      });
+      kwFilter.addEventListener("compositionend", () => updateList());
+    }
+
+    const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+    tabs.forEach((tab, idx) => {
+      tab.addEventListener("keydown", e => {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;
+        e.preventDefault();
+        let nextIdx = idx;
+        if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+        else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+        else if (e.key === "Home") nextIdx = 0;
+        else if (e.key === "End") nextIdx = tabs.length - 1;
+        const targetTab = tabs[nextIdx];
+        if (targetTab) {
+          targetTab.focus();
+          targetTab.click();
+        }
+      });
+    });
+
+    bindActionButtons(document);
+  }
+
+  function bindActionButtons(root) {
+    root.querySelectorAll("[data-act]").forEach(el => {
+      el.addEventListener("click", () => {
+        const act = el.getAttribute("data-act");
+        if (act === "refresh-account") {
+          loadAccount();
+        } else if (act === "checkin") {
+          handleCheckin();
+        } else if (act === "tab") {
+          const nextFeed = el.getAttribute("data-feed");
+          if (nextFeed && nextFeed !== state.feed) {
+            state.feed = nextFeed;
+            loadRSS(false);
+          }
+        } else if (act === "refresh-rss") {
+          loadRSS(true);
+        } else if (act === "quote") {
+          const slug = el.getAttribute("data-slug");
+          if (slug) quoteItem(slug, false);
+        } else if (act === "item-action") {
+          const slug = el.getAttribute("data-slug");
+          const mode = el.getAttribute("data-mode");
+          const item = findItemBySlug(slug);
+          if (item) requestItemAction(item, mode);
+        } else if (act === "open-url") {
+          const url = el.getAttribute("data-url");
+          if (url) callBridge("open_url", { url }).catch(() => {});
+        }
+      });
+    });
+  }
+
+  // Hook native <dialog> close + closedby="any" fallback for browsers lacking closedBy
+  (function initDialog() {
+    const dialog = document.getElementById("unlock-dialog");
+    if (!dialog) return;
+    dialog.addEventListener("close", () => {
+      const choice = dialog.returnValue;
+      dialog.returnValue = "";
+      const ctx = state.pendingUnlock;
+      state.pendingUnlock = null;
+      if (choice === "confirm" && ctx && ctx.item) {
+        executeUnlockAndDeliver(ctx.item, ctx.mode, ctx.quote);
+      }
+    });
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      const outside = (e) => {
+        const r = dialog.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      let pressedOutside = false;
+      dialog.addEventListener("pointerdown", e => { pressedOutside = outside(e); });
+      dialog.addEventListener("pointerup", e => {
+        if (pressedOutside && outside(e)) dialog.close("cancel");
+      });
+    }
+  })();
+
+  function bootstrap() {
+    if (state.initialized) return;
+    state.initialized = true;
+    render();
+    loadAccount();
+    loadStorageMeta();
+    loadRSS(false);
+  }
+
+  window.addEventListener("message", event => {
+    const msg = event.data;
+    if (!msg || typeof msg !== "object" || msg.channel !== CHANNEL) return;
+    if (msg.type === "response" && msg.id && pending.has(msg.id)) {
+      const entry = pending.get(msg.id);
+      clearTimeout(entry.timer);
+      pending.delete(msg.id);
+      const p = msg.payload || {};
+      if (p.ok) entry.resolve(p.data);
+      else entry.reject(new Error(p.error || "请求失败"));
+      return;
+    }
+    if (msg.type === "theme") {
+      applyTheme(msg.payload);
+      return;
+    }
+    if (msg.type === "init") {
+      const p = msg.payload || {};
+      state.instanceId = String(p.instance_id || "");
+      applyTheme(p.theme);
+      bootstrap();
+    }
+  });
+
+  render();
+  callBridge("ready", {}).then(() => bootstrap()).catch(() => bootstrap());
+})();
+</script>
+</body>
+</html>
