@@ -2,7 +2,7 @@
   "schema": "hexgate.registry.v1",
   "name": "Lux Official Hexgate Plugins",
   "description": "Official pure-Rust vfs.v1 plugins for Hexgate-merged Lux (lux-hexgate edition).",
-  "updated_at": "2026-12-28T06:38:58Z",
+  "updated_at": "2026-12-30T03:42:26Z",
   "plugins": [
     {
       "id": "123pan",
@@ -86,7 +86,7 @@
       "category": "source",
       "display_name": "颠影（MADREEL）115 影视库",
       "description": "点115 / MADREEL 协议源（多账号池、Turnstile、积分预算护栏、大包/公开合集与 11 项标准动作）",
-      "latest_version": "0.2.1",
+      "latest_version": "0.2.2",
       "protocol": "lux-uds.v1",
       "api_version": "vfs.v1",
       "transport": "uds-http",
@@ -113,6 +113,25 @@
         "lux-hexgate"
       ],
       "manifest_url": "https://raw.githubusercontent.com/dysobo/lux-plugins/main/hexgate/guangyapan/manifest.json",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ]
+    },
+    {
+      "id": "hdhaven",
+      "unified_id": "org.hexgate.hdhaven",
+      "category": "source",
+      "display_name": "栖影 HDHaven",
+      "description": "栖影 HDHaven 官方 OPENAPI 网盘影视搜索源（支持原生 OAuth 一键授权、TMDB 检索、免费/限额积分解锁、每日签到与专属 Web UI 面板）",
+      "latest_version": "0.1.2",
+      "protocol": "lux-uds.v1",
+      "api_version": "vfs.v1",
+      "transport": "uds-http",
+      "compatibleEditions": [
+        "lux-hexgate"
+      ],
+      "manifest_url": "https://raw.githubusercontent.com/dysobo/lux-plugins/main/hexgate/hdhaven/manifest.json",
       "platforms": [
         "linux/amd64",
         "linux/arm64"

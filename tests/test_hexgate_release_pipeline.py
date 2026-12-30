@@ -29,7 +29,7 @@ hexgate_publish = load_script_module("publish_hexgate_releases", "publish-hexgat
 
 
 class HexgateReleasePipelineTest(unittest.TestCase):
-    def test_catalog_contains_all_11_non_core_plugins_and_excludes_private_hdhive(self):
+    def test_catalog_contains_all_12_non_core_plugins_and_excludes_private_hdhive(self):
         catalog = json.loads((ROOT / "hexgate" / "plugins.json").read_text(encoding="utf-8"))
         ids = [entry["id"] for entry in catalog]
         expected = {
@@ -43,6 +43,7 @@ class HexgateReleasePipelineTest(unittest.TestCase):
             "dian115",
             "anime",
             "pt",
+            "hdhaven",
             "transmission",
         }
         self.assertEqual(set(ids), expected)
@@ -171,7 +172,7 @@ class HexgateReleasePipelineTest(unittest.TestCase):
             reg = hexgate_registry.generate_hexgate_registry(
                 catalog=catalog,
                 hexgate_dir=hexgate_dir,
-                repository="dysobo/lux-plugins",
+                repository="Qoo-330ml/Lux-plugins",
                 branch="main",
                 artifacts_dir=out1,
                 released_at="2026-12-28T00:00:00Z",
@@ -185,7 +186,7 @@ class HexgateReleasePipelineTest(unittest.TestCase):
             self.assertEqual(webdav_entry["transport"], "uds-http")
             self.assertEqual(
                 webdav_entry["manifest_url"],
-                "https://raw.githubusercontent.com/dysobo/lux-plugins/main/hexgate/webdav/manifest.json",
+                "https://raw.githubusercontent.com/Qoo-330ml/Lux-plugins/main/hexgate/webdav/manifest.json",
             )
 
             # Transmission existing artifact was preserved
@@ -224,7 +225,7 @@ class HexgateReleasePipelineTest(unittest.TestCase):
                     "--artifacts",
                     str(empty_artifacts),
                     "--repository",
-                    "dysobo/lux-plugins",
+                    "Qoo-330ml/Lux-plugins",
                     "--existing",
                     str(existing_index),
                     "--hexgate-dir",
@@ -250,7 +251,7 @@ class HexgateReleasePipelineTest(unittest.TestCase):
             existing_hashes = hexgate_publish.load_existing_manifest_hashes(hexgate_dir)
             to_upload, has_cataloged = hexgate_publish.select_assets_to_upload(
                 [archive_path],
-                "dysobo/lux-plugins",
+                "Qoo-330ml/Lux-plugins",
                 "hexgate.webdav",
                 existing_hashes,
             )
@@ -262,7 +263,7 @@ class HexgateReleasePipelineTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 hexgate_publish.select_assets_to_upload(
                     [archive_path],
-                    "dysobo/lux-plugins",
+                    "Qoo-330ml/Lux-plugins",
                     "hexgate.webdav",
                     existing_hashes,
                 )

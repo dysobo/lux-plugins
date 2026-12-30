@@ -150,7 +150,7 @@
       "description": "点115 / MADREEL 协议源（多账号池、Turnstile、积分预算护栏、大包/公开合集与 11 项标准动作）",
       "type": "vfs_source",
       "category": "SOURCE",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "runtime": "process",
       "transport": "uds-http",
       "providerKey": null,
@@ -168,14 +168,14 @@
         {
           "platform": "linux",
           "arch": "x86_64",
-          "url": "https://github.com/dysobo/lux-plugins/releases/download/hexgate.dian115/org.hexgate.dian115-0.2.1-linux-x86_64.zip",
-          "sha256": "fa4574a1bd47172a86c3749197b6a5147042a20d151d9f41ec615344f5fc4cd2"
+          "url": "https://github.com/dysobo/lux-plugins/releases/download/hexgate.dian115/org.hexgate.dian115-0.2.2-linux-x86_64.zip",
+          "sha256": "984779a2d1c82c9837f0d4d13b3767229bc2e9ab101dd1f99bb29b9eb6fafbc4"
         },
         {
           "platform": "linux",
           "arch": "aarch64",
-          "url": "https://github.com/dysobo/lux-plugins/releases/download/hexgate.dian115/org.hexgate.dian115-0.2.1-linux-aarch64.zip",
-          "sha256": "4a8707cd5f153efb7fb151f210cb2f999f974925969d291eb83f3c803f906bb6"
+          "url": "https://github.com/dysobo/lux-plugins/releases/download/hexgate.dian115/org.hexgate.dian115-0.2.2-linux-aarch64.zip",
+          "sha256": "36b309db3eeca978f0396208ec7a563485fc3a5137c06da4f51fd2d6ff29ff1a"
         }
       ]
     },
@@ -211,6 +211,41 @@
           "arch": "aarch64",
           "url": "https://github.com/dysobo/lux-plugins/releases/download/hexgate.guangyapan/org.hexgate.guangyapan-0.2.1-linux-aarch64.zip",
           "sha256": "48f575b4d9741bf01760b54025fc75202d07ed787ee386bf2f100fc4681c082e"
+        }
+      ]
+    },
+    {
+      "id": "org.hexgate.hdhaven",
+      "name": "栖影 HDHaven",
+      "description": "栖影 HDHaven 官方 OPENAPI 网盘影视搜索源（支持原生 OAuth 一键授权、TMDB 检索、免费/限额积分解锁、每日签到与专属 Web UI 面板）",
+      "type": "vfs_source",
+      "category": "SOURCE",
+      "version": "0.1.2",
+      "runtime": "process",
+      "transport": "uds-http",
+      "providerKey": null,
+      "aliases": [
+        "hdhaven"
+      ],
+      "compatibleEditions": [
+        "lux-hexgate"
+      ],
+      "capabilities": [
+        "vfs.source"
+      ],
+      "manifestUrl": "https://raw.githubusercontent.com/dysobo/lux-plugins/main/hexgate/hdhaven/manifest.json",
+      "packages": [
+        {
+          "platform": "linux",
+          "arch": "x86_64",
+          "url": "https://github.com/dysobo/lux-plugins/releases/download/hexgate.hdhaven/org.hexgate.hdhaven-0.1.2-linux-x86_64.zip",
+          "sha256": "e8db883f164e2ef1273b78257ccf3093c0ad1a2aa4805406f9c36da8081ce77a"
+        },
+        {
+          "platform": "linux",
+          "arch": "aarch64",
+          "url": "https://github.com/dysobo/lux-plugins/releases/download/hexgate.hdhaven/org.hexgate.hdhaven-0.1.2-linux-aarch64.zip",
+          "sha256": "29676fe0bd46943053c3608f32597e274e90c301d045a8e851e2adf4d58ddcb4"
         }
       ]
     },
@@ -595,6 +630,48 @@
           "arch": "x86_64",
           "url": "https://github.com/dysobo/lux-plugins/releases/download/org.lux.ip-hiofd/org.lux.ip-hiofd-0.1.3-linux-x86_64.zip",
           "sha256": "317b0df162ff08688e944276314a97ea452acce665fd6e2fedcbb90973525b76"
+        }
+      ]
+    },
+    {
+      "id": "org.lux.jav",
+      "name": "JAV 多源元数据插件",
+      "description": "原生多源 AV/JAV 番号元数据刮削插件，支持 8 类番号识别、22 源优先级路由与字段合并、Gfriends 演员头像与日亚高清海报感知哈希比对。",
+      "type": "metadata",
+      "category": "SCRAPER",
+      "version": "0.1.1",
+      "runtime": "process",
+      "transport": "uds-http",
+      "providerKey": "jav",
+      "aliases": [
+        "av",
+        "jav"
+      ],
+      "compatibleEditions": [
+        "lux",
+        "lux-hexgate"
+      ],
+      "capabilities": [
+        "metadata.search",
+        "metadata.get",
+        "metadata.bundle",
+        "metadata.images",
+        "metadata.credits",
+        "metadata.externalIds",
+        "metadata.trailers"
+      ],
+      "packages": [
+        {
+          "platform": "linux",
+          "arch": "aarch64",
+          "url": "https://github.com/dysobo/lux-plugins/releases/download/org.lux.jav/org.lux.jav-0.1.1-linux-aarch64.zip",
+          "sha256": "58501a5e5a2a08c7982c2c91e0162e8c8716be681e273c8e4160aef2fe5af91c"
+        },
+        {
+          "platform": "linux",
+          "arch": "x86_64",
+          "url": "https://github.com/dysobo/lux-plugins/releases/download/org.lux.jav/org.lux.jav-0.1.1-linux-x86_64.zip",
+          "sha256": "c35d7e418faf9e13f8b96fa724084c037d2c837a1f3fe5e0a12c80472e16ae60"
         }
       ]
     },
