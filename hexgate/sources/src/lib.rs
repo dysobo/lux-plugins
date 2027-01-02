@@ -1,6 +1,7 @@
 //! Shared `vfs.v1` resource source backends for the 5 non-core Hexgate source plugins:
 //! `pansou`, `dian115`, `anime`, `pt`, and `hdhaven`.
 
+pub mod dian115_manage;
 pub mod hdhaven;
 
 use std::path::PathBuf;
@@ -11,7 +12,6 @@ use dashmap::DashMap;
 use hexgate_core::config::PluginInstanceConfig;
 use hexgate_core::{HexError, Result};
 use hexgate_sources::anime::{AnimeRssConfig, AnimeRssSource, AnimeSite};
-use hexgate_sources::dian115::Dian115Source;
 use hexgate_sources::pansou::{PanSouConfig, PanSouSource};
 use hexgate_sources::pt::{PtSource, PtSourceConfig, PtTorznabSource};
 use hexgate_sources::ptcatalog::builtin_presets;
@@ -21,15 +21,17 @@ use hexgate_vfs_sdk::sources_ext::{
     PluginSourcePayloadRequest, PluginSourceSearchRequest, SourcePluginBackend,
 };
 use hexgate_vfs_sdk::{
-    HEXGATE_EDITION_TAG, PluginBackend, VFS_API_VERSION, effective_proxy_from_instance, extra_bool,
-    extra_str, extra_u64, extra_vec_str, instance_not_configured, parse_instance_config,
+    HEXGATE_EDITION_TAG, PluginBackend, VFS_API_VERSION, catalog_plugin_version,
+    effective_proxy_from_instance, extra_bool, extra_str, extra_u64, extra_vec_str,
+    instance_not_configured, parse_instance_config,
 };
 use serde_json::{Value, json};
 
+use crate::dian115_manage::ManagedDian115Source;
 use crate::hdhaven::{
-    HDHAVEN_DEFAULT_BASE_URL, HDHAVEN_DEFAULT_REDIRECT_URI, HDHAVEN_DEFAULT_SCOPE,
-    HDHAVEN_PLUGIN_ID, HdhavenOAuthStore, HdhavenSource, build_oauth_authorize_action,
-    exchange_oauth_code_action,
+    HDHAVEN_DEFAULT_BASE_URL, HDHAVEN_DEFAULT_REDIRECT_URI, HDHAVEN_DEFAULT_RELAY_URL,
+    HDHAVEN_DEFAULT_SCOPE, HDHAVEN_PLUGIN_ID, HdhavenOAuthStore, HdhavenSource,
+    build_oauth_authorize_action, exchange_oauth_code_action,
 };
 
 const DIAN115_UI_HTML: &[u8] = include_bytes!("../assets/dian115_ui.html");
@@ -56,7 +58,7 @@ impl SourceKind {
     }
 
     pub fn manifest(self) -> Value {
-        let ver = env!("CARGO_PKG_VERSION");
+        let ver = catalog_plugin_version(self.id());
         match self {
             Self::PanSou => json!({
                 "id": "pansou",
@@ -90,15 +92,15 @@ impl SourceKind {
                 "version": ver,
                 "api_version": VFS_API_VERSION,
                 "compatibleEditions": [HEXGATE_EDITION_TAG],
-                "description": "点115 / MADREEL 协议源（多账号池、Turnstile、积分预算护栏、大包/公开合集与 11 项标准动作）",
+                "description": "点115 / MADREEL 协议源（支持多账号小卡片弹窗登录、自动负载均衡、Turnstile、积分预算护栏、大包/公开合集与专属 Web UI 面板）",
                 "capabilities": ["source_search", "source_payload", "source_diagnose", "source_cloud_share", "source_tmdb_indexed"],
                 "default_policy": { "api_qps": 0.8, "min_interval_sec": 1.0, "jitter_ratio": 0.2, "max_concurrent": 2 },
                 "scheduled_actions": [
                     {
-                        "id": "auto_signin",
-                        "action_id": "checkin",
+                        "id": "daily_signin",
+                        "action_id": "daily_signin",
                         "title": "自动签到",
-                        "default_cron": "0 5 8 * * *",
+                        "default_cron": "5 8 * * *",
                         "enable_extra_key": "auto_signin",
                         "mode_extra_key": "signin_mode",
                         "catchup_after_hour": 8
@@ -107,7 +109,7 @@ impl SourceKind {
                 "ui_entry": {
                     "enabled": true,
                     "title": "颠影资源与权益",
-                    "description": "多账号积分/解锁额度看板、大包专区搜索与解锁投递、公开片单浏览与一键订阅",
+                    "description": "多账号小卡片与弹窗登录、积分与解锁额度看板、大包专区搜索与解锁投递、公开片单浏览与一键订阅",
                     "entry_path": "index.html",
                     "width": "1060px",
                     "height": 720,
@@ -115,6 +117,8 @@ impl SourceKind {
                 },
                 "auth_flows": [],
                 "actions": [
+                    { "id": "add_account", "title": "添加 / 登录颠影账号", "description": "通过弹窗填写邮箱与密码（或 portal_token）验证并保存颠影账号到多账号卡片列表" },
+                    { "id": "remove_account", "title": "移除颠影账号", "description": "从账号列表移除指定颠影账号并清理其本地登录态缓存" },
                     { "id": "checkin", "title": "立即签到", "description": "调用颠影每日签到接口获取积分" },
                     { "id": "daily_signin", "title": "每日签到（兼容别名）", "description": "执行颠影每日签到获取积分" },
                     { "id": "account_info", "title": "查询账号与积分", "description": "查询所有颠影账号积分、每日解锁额度、VIP 状态与本地解锁缓存统计" },
@@ -129,21 +133,17 @@ impl SourceKind {
                     { "id": "relogin", "title": "刷新账号登录态", "description": "使用已保存的邮箱与密码重新登录颠影并刷新 portal_token" },
                     { "id": "test_turnstile", "title": "测试 Turnstile 求解", "description": "按当前站点策略调用 Turnstile 求解服务生成一次登录 token" },
                     { "id": "clear_unlock_cache", "title": "清理本地解锁缓存", "description": "清空本地已解锁链接缓存" },
-                    { "id": "diagnose", "title": "连通性诊断", "description": "检测颠影站点与账号池可用性" }
+                    { "id": "diagnose", "title": "连通性诊断", "description": "检测颠影站点与账号可用性" }
                 ],
                 "config_schema": {
                     "fields": [
-                        { "key": "base_url", "label": "站点地址", "type": "url", "default": "https://m.dian115.com" },
-                        { "key": "username", "label": "登录邮箱", "type": "text" },
-                        { "key": "password", "label": "登录密码", "type": "password", "secret": true },
-                        { "key": "token", "label": "portal_token Cookie（可选，Turnstile 兜底）", "type": "password", "secret": true, "advanced": true },
-                        { "key": "accounts", "label": "多账号列表（每行一个，解锁自动负载均衡）", "type": "textarea", "secret": true },
-                        { "key": "turnstile_solver_url", "label": "Turnstile 求解服务地址（可选）", "type": "url", "advanced": true },
-                        { "key": "turnstile_solver_key", "label": "Turnstile 求解服务 Key（可选）", "type": "password", "secret": true, "advanced": true },
+                        { "key": "base_url", "label": "站点地址", "type": "url", "default": "https://m.dian115.com", "help": "可在上方「已登录账号」卡片区点击「+ 添加账号」弹窗登录一个或多个颠影账号，也可在「颠影资源与权益」面板中管理" },
                         { "key": "auto_unlock_paid", "label": "订阅自动消耗积分解锁", "type": "boolean", "default": false },
                         { "key": "daily_point_budget", "label": "每日自动解锁积分预算", "type": "number", "default": 30 },
                         { "key": "auto_signin", "label": "每日自动签到", "type": "boolean", "default": false },
-                        { "key": "signin_mode", "label": "签到模式", "type": "select", "default": "normal", "options": ["normal", "lucky"] }
+                        { "key": "signin_mode", "label": "签到模式", "type": "select", "default": "normal", "options": ["normal", "lucky"] },
+                        { "key": "turnstile_solver_url", "label": "Turnstile 求解服务地址（可选）", "type": "url", "advanced": true },
+                        { "key": "turnstile_solver_key", "label": "Turnstile 求解服务 Key（可选）", "type": "password", "secret": true, "advanced": true }
                     ]
                 }
             }),
@@ -219,7 +219,7 @@ impl SourceKind {
                 "version": ver,
                 "api_version": VFS_API_VERSION,
                 "compatibleEditions": [HEXGATE_EDITION_TAG],
-                "description": "栖影 HDHaven 官方 OPENAPI 网盘影视搜索源（支持原生 OAuth 一键授权、TMDB 检索、免费/限额积分解锁、每日签到与专属 Web UI 面板）",
+                "description": "栖影 HDHaven 官方 OPENAPI 网盘影视搜索源（支持多账号小卡片与弹窗追加授权、自动负载均衡与故障转移、TMDB 检索、免费/限额积分解锁、全号批量签到与专属 Web UI 面板）",
                 "capabilities": [
                     "source_search",
                     "source_detail",
@@ -242,7 +242,7 @@ impl SourceKind {
                 "ui_entry": {
                     "enabled": true,
                     "title": "栖影资源与权益",
-                    "description": "账号积分与每日额度看板、资源多条件检索、详情预览、积分解锁转存、一键订阅与 OAuth 授权助手",
+                    "description": "多账号小卡片看板与弹窗追加/移除账号、资源多条件检索、详情预览、指定/自动选号积分解锁转存与一键全签",
                     "entry_path": "index.html",
                     "width": "1060px",
                     "height": 720,
@@ -253,13 +253,23 @@ impl SourceKind {
                         "id": "oauth",
                         "title": "栖影 OAuth 一键授权",
                         "kind": "oauth",
-                        "description": "点击按钮前往栖影网页完成登录与授权；授权页请务必手动勾选「解锁资源」权限，同意后会自动跳回并填入 access_token（若未自动跳回，可在弹窗底部手动粘贴回调链接）。",
+                        "description": "点击按钮前往栖影网页完成登录与授权（授权页务必手动勾选「解锁资源」）。重复授权新账号将自动新增一张账号小卡片；也可在「栖影资源与权益」面板直接点击「+ 添加账号」管理多账号。",
                         "callback_action": "complete_oauth_callback",
                         "auth_check_fields": ["access_token", "oauth_account_label"],
                         "account_label_field": "oauth_account_label"
                     }
                 ],
                 "actions": [
+                    {
+                        "id": "add_account",
+                        "title": "添加 / 刷新栖影账号",
+                        "description": "通过 OAuth 回调链接、授权码或 hdt_ Token 验证栖影账号并追加到多账号卡片列表"
+                    },
+                    {
+                        "id": "remove_account",
+                        "title": "移除栖影账号",
+                        "description": "从账号卡片列表移除指定栖影账号并更新持久化配置"
+                    },
                     {
                         "id": "complete_oauth_callback",
                         "title": "完成 OAuth 回调换取 Token",
@@ -301,31 +311,43 @@ impl SourceKind {
                             ]
                         }
                     },
-                    { "id": "account_info", "title": "查询账号与积分", "description": "调用 GET /me 查询栖影用户编号、积分、会员与签到状态" },
-                    { "id": "checkin", "title": "立即签到", "description": "调用栖影每日签到接口获取积分" },
+                    { "id": "account_info", "title": "查询账号与积分", "description": "并发查询号池所有栖影账号的编号、积分、会员、日额度与签到状态" },
                     {
-                        "id": "unlock_resource",
-                        "title": "手动解锁资源",
-                        "description": "按 slug 手动解锁栖影资源并获取分享链接与提取码",
+                        "id": "checkin",
+                        "title": "立即签到（支持全号批量）",
+                        "description": "默认对账号池全部账号批量执行每日签到；也可传入 account_index 仅签到指定账号",
                         "input_schema": {
                             "fields": [
-                                { "key": "slug", "label": "资源 slug", "type": "text", "required": true },
-                                { "key": "max_points", "label": "最高愿付积分（默认 0 仅免费/已解锁）", "type": "number", "default": 0 }
+                                { "key": "account_index", "label": "指定账号序号（可选，0 起始；留空全号批量签到）", "type": "number" }
                             ]
                         }
                     },
-                    { "id": "diagnose", "title": "连通性诊断", "description": "校验栖影 Token 与账号连通性" }
+                    {
+                        "id": "unlock_resource",
+                        "title": "手动解锁资源",
+                        "description": "按 slug 解锁栖影资源并获取分享链接与提取码（留空账号则自动按积分与冷却状态选号并支持故障转移）",
+                        "input_schema": {
+                            "fields": [
+                                { "key": "slug", "label": "资源 slug", "type": "text", "required": true },
+                                { "key": "max_points", "label": "最高愿付积分（默认 0 仅免费/已解锁）", "type": "number", "default": 0 },
+                                { "key": "account_index", "label": "指定解锁账号序号（可选，0 起始；留空自动选号）", "type": "number" }
+                            ]
+                        }
+                    },
+                    { "id": "diagnose", "title": "连通性诊断", "description": "校验栖影账号池全部 Token 连通性与健康状态" }
                 ],
                 "config_schema": {
                     "fields": [
-                        { "key": "base_url", "label": "栖影站点地址", "type": "url", "default": HDHAVEN_DEFAULT_BASE_URL, "placeholder": HDHAVEN_DEFAULT_BASE_URL },
-                        { "key": "access_token", "label": "用户授权 Token (hdt_)", "type": "password", "secret": true, "required": true, "placeholder": "hdt_...", "help": "推荐使用上方「栖影 OAuth 一键授权」自动获取并填入，也可手动粘贴 hdt_ Token" },
-                        { "key": "oauth_account_label", "label": "已授权栖影账号（自动记录）", "type": "text", "advanced": true, "help": "完成 OAuth 一键授权后自动写入，用于显示当前授权账号" },
-                        { "key": "app_key", "label": "应用凭证 X-HDHaven-App-Key（可选）", "type": "password", "secret": true, "placeholder": "hda_...", "help": "留空默认使用内置第三方应用凭证（借用 TTD 的栖影应用身份）；填了自己的应用凭证则优先用自己的" },
-                        { "key": "client_id", "label": "自有应用 client_id（可选）", "type": "text", "advanced": true, "help": "仅使用自有栖影应用发起 OAuth 时填写" },
-                        { "key": "use_borrowed_app", "label": "允许回落内置借用应用凭证", "type": "boolean", "default": true, "advanced": true },
+                        { "key": "base_url", "label": "栖影站点地址", "type": "url", "default": HDHAVEN_DEFAULT_BASE_URL, "placeholder": HDHAVEN_DEFAULT_BASE_URL, "help": "可在上方「已登录账号」卡片区通过 OAuth 一键授权或粘贴回调链接/Token 添加与管理多个栖影账号" },
                         { "key": "max_unlock_points", "label": "自动解锁积分上限", "type": "number", "default": 0, "help": "0 表示只解锁免费/已解锁资源；设为正数才允许消费积分自动解锁" },
                         { "key": "auto_signin", "label": "每日自动签到", "type": "boolean", "default": false },
+                        { "key": "access_token", "label": "主账号授权 Token（由 OAuth 自动写入）", "type": "password", "secret": true, "advanced": true, "help": "无需手动填写；使用 OAuth 授权或在面板「+ 添加账号」时会自动维护" },
+                        { "key": "accounts", "label": "附加账号池凭据（自动维护）", "type": "hidden", "secret": true, "hidden": true, "advanced": true, "help": "由多账号小卡片与 OAuth 授权自动维护，无需手动填写" },
+                        { "key": "oauth_account_label", "label": "已授权主账号（自动记录）", "type": "text", "advanced": true, "help": "完成 OAuth 一键授权后自动写入，用于显示当前主账号名称" },
+                        { "key": "app_key", "label": "自有应用凭证 X-HDHaven-App-Key（可选）", "type": "password", "secret": true, "placeholder": "hda_...", "advanced": true, "help": "留空默认走内置借用中转（不内置明文密钥，API 与换令牌由中转转发）；填写自有应用凭证后自动改为直连栖影原站" },
+                        { "key": "client_id", "label": "自有应用 client_id（可选）", "type": "text", "advanced": true, "help": "仅使用自有栖影应用发起 OAuth 时填写" },
+                        { "key": "relay_url", "label": "借用中转服务地址（可选）", "type": "url", "placeholder": HDHAVEN_DEFAULT_RELAY_URL, "advanced": true, "help": "未填自有 app_key 时 API 与换令牌走此中转地址（留空默认内置中转）" },
+                        { "key": "use_borrowed_app", "label": "允许回落内置借用中转", "type": "boolean", "default": true, "advanced": true },
                         { "key": "proxy_url", "label": "独立代理地址（可选，留空遵循「使用系统代理」开关）", "type": "text", "advanced": true },
                         { "key": "insecure_tls", "label": "跳过 TLS 证书校验（不推荐）", "type": "boolean", "default": false, "advanced": true },
                         { "key": "timeout_sec", "label": "请求超时（秒）", "type": "number", "default": 30, "advanced": true }
@@ -339,7 +361,7 @@ impl SourceKind {
 #[derive(Clone)]
 enum LiveSource {
     PanSou(Arc<PanSouSource>),
-    Dian115(Arc<Dian115Source>),
+    Dian115(Arc<ManagedDian115Source>),
     Anime(Arc<AnimeRssSource>),
     Pt(Arc<PtSource>),
     PtTorznab(Arc<PtTorznabSource>),
@@ -400,7 +422,7 @@ impl ResourceSourcePlugin {
                 Ok(LiveSource::PanSou(Arc::new(src)))
             }
             SourceKind::Dian115 => {
-                let src = Dian115Source::from_plugin_instance(
+                let src = ManagedDian115Source::from_plugin_instance(
                     cfg,
                     proxy_opt.as_deref(),
                     Some(self.state_dir.clone()),
@@ -491,6 +513,19 @@ impl ResourceSourcePlugin {
             .get(id)
             .map(|entry| entry.value().clone())
             .ok_or_else(|| instance_not_configured(id))
+    }
+
+    fn lookup_hdhaven_instance(&self, instance_id: &str) -> Option<Arc<HdhavenSource>> {
+        let iid = instance_id.trim();
+        if iid.is_empty() {
+            return None;
+        }
+        self.instances
+            .get(iid)
+            .and_then(|entry| match entry.value() {
+                LiveSource::Hdhaven(src) => Some(src.clone()),
+                _ => None,
+            })
     }
 
     fn pt_catalog_response() -> Value {
@@ -624,16 +659,7 @@ impl PluginBackend for ResourceSourcePlugin {
                 let fallback = params
                     .get("instance_id")
                     .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .and_then(|id| {
-                        self.instances
-                            .get(id)
-                            .and_then(|entry| match entry.value() {
-                                LiveSource::Hdhaven(src) => Some(src.clone()),
-                                _ => None,
-                            })
-                    });
+                    .and_then(|id| self.lookup_hdhaven_instance(id));
                 self.hdhaven_oauth.start_flow(&params, fallback.as_deref())
             }
             _ => Err(HexError::Unsupported(format!(
@@ -657,7 +683,12 @@ impl PluginBackend for ResourceSourcePlugin {
         match (self.kind, action.trim().to_ascii_lowercase().as_str()) {
             (SourceKind::Pt, "list_site_catalog") => Ok(Self::pt_catalog_response()),
             (SourceKind::Hdhaven, "complete_oauth_callback") => {
-                let resp = self.hdhaven_oauth.complete_callback(&params).await?;
+                let iid = self.hdhaven_oauth.resolve_instance_id(&params);
+                let existing = self.lookup_hdhaven_instance(&iid);
+                let resp = self
+                    .hdhaven_oauth
+                    .complete_callback(&params, existing.as_deref())
+                    .await?;
                 Ok(serde_json::to_value(resp).unwrap_or_else(|_| json!({ "ok": true })))
             }
             (SourceKind::Hdhaven, "oauth_authorize_url") => {
@@ -699,7 +730,11 @@ impl PluginBackend for ResourceSourcePlugin {
                 obj.entry("instance_id".to_owned())
                     .or_insert_with(|| json!(id));
             }
-            let resp = self.hdhaven_oauth.complete_callback(&merged).await?;
+            let existing = self.lookup_hdhaven_instance(id);
+            let resp = self
+                .hdhaven_oauth
+                .complete_callback(&merged, existing.as_deref())
+                .await?;
             return Ok(serde_json::to_value(resp).unwrap_or_else(|_| json!({ "ok": true })));
         }
 
@@ -871,6 +906,28 @@ mod tests {
         let html = String::from_utf8(bytes).unwrap();
         assert!(html.contains("hexgate-plugin-bridge"));
         assert!(html.contains("search_resources"));
+        assert!(html.contains("acc-grid"));
+
+        let fields = manifest["config_schema"]["fields"].as_array().unwrap();
+        let access_field = fields
+            .iter()
+            .find(|f| f["key"] == json!("access_token"))
+            .unwrap();
+        assert_ne!(access_field["required"], json!(true));
+        assert_eq!(access_field["advanced"], json!(true));
+        let accounts_field = fields
+            .iter()
+            .find(|f| f["key"] == json!("accounts"))
+            .expect(
+                "hdhaven config_schema must declare hidden accounts field for OAuth persist_extra",
+            );
+        assert_eq!(accounts_field["type"], json!("hidden"));
+        assert_eq!(accounts_field["hidden"], json!(true));
+        assert_eq!(accounts_field["secret"], json!(true));
+        assert_eq!(accounts_field["advanced"], json!(true));
+        let actions = manifest["actions"].as_array().unwrap();
+        assert!(actions.iter().any(|a| a["id"] == json!("add_account")));
+        assert!(actions.iter().any(|a| a["id"] == json!("remove_account")));
 
         let (root_bytes, _) = plugin.ui_asset("").await.unwrap();
         assert!(!root_bytes.is_empty());
@@ -910,5 +967,31 @@ mod tests {
 
         let polled = plugin.poll_auth_flow("oauth", sid).await.unwrap();
         assert_eq!(polled["status"], json!("pending"));
+    }
+
+    #[tokio::test]
+    async fn dian115_manifest_removes_inline_credential_fields_and_declares_popup_actions() {
+        let plugin = ResourceSourcePlugin::new(SourceKind::Dian115, PathBuf::from("/tmp"));
+        let manifest = plugin.manifest();
+        assert_eq!(manifest["ui_entry"]["enabled"], json!(true));
+
+        let fields = manifest["config_schema"]["fields"].as_array().unwrap();
+        for forbidden in ["username", "password", "token", "accounts"] {
+            assert!(
+                !fields.iter().any(|f| f["key"] == json!(forbidden)),
+                "dian115 config_schema must not expose inline field `{forbidden}`"
+            );
+        }
+
+        let actions = manifest["actions"].as_array().unwrap();
+        assert!(actions.iter().any(|a| a["id"] == json!("add_account")));
+        assert!(actions.iter().any(|a| a["id"] == json!("remove_account")));
+
+        let (bytes, content_type) = plugin.ui_asset("index.html").await.unwrap();
+        assert_eq!(content_type, "text/html; charset=utf-8");
+        let html = String::from_utf8(bytes).unwrap();
+        assert!(html.contains("add_account"));
+        assert!(html.contains("remove_account"));
+        assert!(html.contains("acc-grid"));
     }
 }

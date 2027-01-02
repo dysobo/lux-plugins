@@ -41,8 +41,12 @@ const TOTAL_DELIVERY_BUDGET: Duration = Duration::from_secs(25);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(6);
 /// Upper bound of any upstream response body read by this plugin.
 const MAX_RESPONSE_BYTES: usize = 64 * 1024;
-/// WeCom text messages are truncated by the upstream API at 2048 bytes.
-const WECOM_TEXT_MAX_BYTES: usize = 2_048;
+/// WeCom news article limits documented by the upstream API.
+const WECOM_NEWS_TITLE_MAX_BYTES: usize = 128;
+const WECOM_NEWS_DESC_MAX_BYTES: usize = 512;
+/// Fallback click URL when neither `detailUrl`/`link` nor `picurl` is available.
+/// WeCom requires `url` (or mini-program target) on every `news` article.
+const DEFAULT_WECOM_NEWS_URL: &str = "https://work.weixin.qq.com";
 /// A cached access token is refreshed this long before WeCom expires it.
 const TOKEN_REFRESH_MARGIN_SECONDS: i64 = 300;
 /// WeCom issues tokens for 7200 seconds; anything longer is treated as hostile input.
@@ -110,7 +114,7 @@ async fn deliver(request: NotificationSendRpcRequest) -> NotificationSendRpcResu
     // The host decides whether the destination may be private; the plugin never widens it.
     let allow_private = allowed_private_network(&request.target);
     let (title, body) = render_event_text(&request.event);
-    let content = compose_text(&title, &body);
+    let message = build_wecom_message(&title, &body, &request.event);
     let cache_key = token_cache_key(&config, &secret);
     // Set once a `message/send` request may have reached WeCom, which decides whether a budget
     // expiry may be retried.
@@ -122,7 +126,7 @@ async fn deliver(request: NotificationSendRpcRequest) -> NotificationSendRpcResu
             &config,
             &secret,
             cache_key,
-            &content,
+            &message,
             allow_private,
             &dispatched,
         ),
@@ -166,7 +170,7 @@ async fn run_delivery(
     config: &WecomAppConfig,
     secret: &str,
     cache_key: TokenCacheKey,
-    content: &str,
+    message: &WecomOutboundMessage,
     allow_private: bool,
     dispatched: &AtomicBool,
 ) -> Delivery {
@@ -190,7 +194,7 @@ async fn run_delivery(
         Err(_) => return Delivery::plain(retryable(ERROR_NETWORK)),
     };
     match send_message(
-        &client, config, secret, cache_key, content, false, dispatched,
+        &client, config, secret, cache_key, message, false, dispatched,
     )
     .await
     {
@@ -201,7 +205,7 @@ async fn run_delivery(
             dispatched.store(false, Ordering::SeqCst);
             evict_token(cache_key, &rejected_token);
             match send_message(
-                &client, config, secret, cache_key, content, true, dispatched,
+                &client, config, secret, cache_key, message, true, dispatched,
             )
             .await
             {
@@ -246,7 +250,7 @@ async fn send_message(
     config: &WecomAppConfig,
     secret: &str,
     cache_key: TokenCacheKey,
-    content: &str,
+    message: &WecomOutboundMessage,
     force_refresh: bool,
     dispatched: &AtomicBool,
 ) -> Attempt {
@@ -259,12 +263,7 @@ async fn send_message(
     };
     url.query_pairs_mut()
         .append_pair("access_token", &access_token);
-    let payload = json!({
-        "touser": config.to_user,
-        "msgtype": "text",
-        "agentid": config.agent_id,
-        "text": {"content": content},
-    });
+    let payload = message.to_payload(config);
     // From this point on WeCom may deliver the message even if this attempt never completes.
     dispatched.store(true, Ordering::SeqCst);
     let exchange =
@@ -497,25 +496,93 @@ fn api_url(base: &Url, segments: &[&str]) -> Option<Url> {
     Some(url)
 }
 
-/// Joins the already rendered notification title and body into one WeCom text message.
-fn compose_text(title: &str, body: &str) -> String {
-    let title = title.trim();
-    let body = body.trim();
-    let combined = if body.is_empty() {
-        title.to_owned()
-    } else if title.is_empty() {
-        body.to_owned()
-    } else {
-        format!("{title}\n\n{body}")
-    };
-    if combined.len() <= WECOM_TEXT_MAX_BYTES {
-        return combined;
+struct WecomOutboundMessage {
+    title: String,
+    description: String,
+    url: String,
+    picurl: Option<String>,
+}
+
+impl WecomOutboundMessage {
+    fn to_payload(&self, config: &WecomAppConfig) -> Value {
+        let mut article = serde_json::Map::new();
+        article.insert("title".to_owned(), json!(self.title));
+        article.insert("description".to_owned(), json!(self.description));
+        article.insert("url".to_owned(), json!(self.url));
+        if let Some(picurl) = self.picurl.as_deref() {
+            article.insert("picurl".to_owned(), json!(picurl));
+        }
+        json!({
+            "touser": config.to_user,
+            "msgtype": "news",
+            "agentid": config.agent_id,
+            "news": {
+                "articles": [Value::Object(article)]
+            }
+        })
     }
-    let mut end = WECOM_TEXT_MAX_BYTES;
-    while end > 0 && !combined.is_char_boundary(end) {
+}
+
+fn build_wecom_message(title: &str, body: &str, event: &Value) -> WecomOutboundMessage {
+    let data = event.get("data").and_then(Value::as_object);
+    let picurl = data
+        .and_then(|map| map.get("image").or_else(|| map.get("imageUrl")))
+        .and_then(Value::as_str)
+        .and_then(valid_http_url);
+    let url = data
+        .and_then(|map| map.get("link").or_else(|| map.get("detailUrl")))
+        .and_then(Value::as_str)
+        .and_then(valid_http_url)
+        .or_else(|| picurl.clone())
+        .unwrap_or_else(|| DEFAULT_WECOM_NEWS_URL.to_owned());
+    let card_title = truncate_utf8_bytes(
+        if title.trim().is_empty() {
+            "Lux 通知"
+        } else {
+            title.trim()
+        },
+        WECOM_NEWS_TITLE_MAX_BYTES,
+    );
+    let card_desc = truncate_utf8_bytes(body.trim(), WECOM_NEWS_DESC_MAX_BYTES);
+    WecomOutboundMessage {
+        title: card_title,
+        description: card_desc,
+        url,
+        picurl,
+    }
+}
+
+fn valid_http_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.chars().count() > MAX_CONFIG_TEXT_CHARS
+        || trimmed.chars().any(char::is_control)
+    {
+        return None;
+    }
+    let parsed = Url::parse(trimmed).ok()?;
+    matches!(parsed.scheme(), "http" | "https").then(|| trimmed.to_owned())
+}
+
+fn truncate_utf8_bytes(value: &str, max_bytes: usize) -> String {
+    if value.len() <= max_bytes {
+        return value.to_owned();
+    }
+    const ELLIPSIS: &str = "…";
+    if max_bytes < ELLIPSIS.len() {
+        let mut end = max_bytes;
+        while end > 0 && !value.is_char_boundary(end) {
+            end -= 1;
+        }
+        return value[..end].to_owned();
+    }
+    let mut end = max_bytes - ELLIPSIS.len();
+    while end > 0 && !value.is_char_boundary(end) {
         end -= 1;
     }
-    combined[..end].to_owned()
+    let mut out = value[..end].to_owned();
+    out.push_str(ELLIPSIS);
+    out
 }
 
 /// The non-secret destination settings of one WeCom app target.
@@ -834,5 +901,13 @@ mod tests {
             assert_eq!(result.status, NotificationSendStatus::Retryable);
             assert_eq!(result.retry_after_seconds, Some(15));
         }
+    }
+
+    #[test]
+    fn truncate_utf8_bytes_preserves_char_boundaries_with_ellipsis() {
+        let cut = super::truncate_utf8_bytes("⏹️ 大佬 停止播放 · 雪中悍刀行", 16);
+        assert!(cut.len() <= 16);
+        assert!(cut.ends_with('…'));
+        assert_eq!(super::truncate_utf8_bytes("短文本", 128), "短文本");
     }
 }

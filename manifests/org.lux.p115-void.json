@@ -1,0 +1,71 @@
+{
+  "formatVersion": 1,
+  "id": "org.lux.p115-void",
+  "name": "115 虚空库工作台",
+  "description": "基于 115 分享链接与自有网盘文件夹批量洗链生成整理后的 STRM 媒体库，支持复用宿主 Hexgate 命名模板与 115 账号池、建链校验后安全删源入账、播放按需转存直链。",
+  "version": "__VERSION__",
+  "apiVersion": 3,
+  "runtime": {
+    "kind": "process",
+    "entrypoint": "__ENTRYPOINT__",
+    "transport": "uds-http"
+  },
+  "type": "general",
+  "category": "INTEGRATION",
+  "compatibleEditions": [
+    "lux",
+    "lux-hexgate"
+  ],
+  "capabilities": [
+    "strm.resolve",
+    "ui.panel"
+  ],
+  "uiPanel": {
+    "title": "115 虚空库工作台",
+    "entryPath": "/"
+  },
+  "uiMounts": [
+    {
+      "id": "workbench",
+      "placement": "admin_nav",
+      "label": "115 虚空库",
+      "icon": "layers",
+      "entryPath": "/",
+      "order": 40
+    }
+  ],
+  "configFields": [
+    {
+      "key": "cookie",
+      "label": "115 独立 Cookie（可选：Hexgate 版默认复用宿主账号池）",
+      "type": "password",
+      "sensitive": true,
+      "required": false,
+      "description": "仅在纯 Lux 版或选择「插件独立 Cookie」模式时需要；包含 UID / CID / SEID，保存在插件私有状态中。"
+    },
+    {
+      "key": "tempDirCid",
+      "label": "隔离临时目录 CID（可选，也可在工作台一键创建）",
+      "type": "text",
+      "required": false,
+      "description": "播放按需转存与自持洗链使用的专用 115 目录 CID（禁止根目录 0）。"
+    }
+  ],
+  "permissions": {
+    "network": [
+      "115cdn.com",
+      "webapi.115.com",
+      "proapi.115.com",
+      "my.115.com"
+    ],
+    "filesystem": [],
+    "hostApi": [
+      "catalog.read",
+      "metadata.read",
+      "strm.write",
+      "organizer.naming.read",
+      "p115.proxy"
+    ]
+  },
+  "files": []
+}
