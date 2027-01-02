@@ -1,0 +1,93 @@
+{
+  "formatVersion": 1,
+  "id": "org.lux.sha1-probe-cache",
+  "name": "SHA1 媒体信息缓存",
+  "description": "基于文件 SHA1 的三级媒体信息缓存插件（L0 内存 LRU + L1 本地 SQLite + L2 HexPool 云端共享池与多节点竞速），在融合版自动继承宿主 HexPool 凭据并支持探测未命中后的异步回传与纯缓存补全。",
+  "version": "__VERSION__",
+  "apiVersion": 3,
+  "runtime": {
+    "kind": "process",
+    "entrypoint": "__ENTRYPOINT__",
+    "transport": "uds-http"
+  },
+  "type": "media_probe",
+  "category": "MEDIA",
+  "compatibleEditions": [
+    "lux",
+    "lux-hexgate"
+  ],
+  "supportedItemTypes": [],
+  "capabilities": [
+    "media.probe",
+    "media.probe.report",
+    "ui.panel"
+  ],
+  "uiPanel": {
+    "title": "SHA1 缓存工作台",
+    "entryPath": "/"
+  },
+  "uiMounts": [
+    {
+      "id": "workbench",
+      "placement": "admin_nav",
+      "label": "SHA1 缓存",
+      "icon": "database",
+      "entryPath": "/",
+      "order": 45
+    }
+  ],
+  "configFields": [
+    {
+      "key": "strategy",
+      "label": "多节点查询策略",
+      "type": "select",
+      "required": false,
+      "defaultValue": "race",
+      "options": [
+        {
+          "value": "race",
+          "label": "并发竞速（最快命中返回）"
+        },
+        {
+          "value": "fallback",
+          "label": "按优先级顺序降级"
+        }
+      ],
+      "description": "同时存在宿主 HexPool 与自定义外部节点时的 L2 查询策略。"
+    },
+    {
+      "key": "useHostHexPool",
+      "label": "自动继承宿主 HexPool",
+      "type": "toggle",
+      "defaultValue": true,
+      "description": "融合版 Lux 下通过宿主代理自动复用已配置的 HexPool 连接，无需重复填写节点 Token。"
+    },
+    {
+      "key": "allowCloudSubmit",
+      "label": "允许探测结果异步回传云端",
+      "type": "toggle",
+      "defaultValue": true,
+      "description": "未命中回退内置 Range 探测成功后，仅将脱敏后的纯技术流信息异步上报至云端共享池（不含文件名、路径或缩略图）。"
+    },
+    {
+      "key": "cloudTimeoutMs",
+      "label": "云端查询超时（毫秒）",
+      "type": "number",
+      "required": false,
+      "defaultValue": 2000,
+      "description": "单次 L2 云端查询硬超时上限（500 ~ 5000 毫秒），超时自动回退内置探测。"
+    }
+  ],
+  "permissions": {
+    "network": [
+      "*"
+    ],
+    "filesystem": [],
+    "hostApi": [
+      "kv.self",
+      "catalog.read",
+      "hexpool.probe.proxy"
+    ]
+  },
+  "files": []
+}

@@ -1040,3 +1040,38 @@ async fn import_legacy_migrates_hexgate_db_and_yaml_idempotently() {
 
     let _ = std::fs::remove_dir_all(&work_dir);
 }
+
+#[tokio::test]
+async fn authenticated_ui_html_pages_attach_csrf_header_for_mutations() {
+    let state_dir = temp_state_dir("csrf-html");
+    let service = Arc::new(
+        PaymentEconomyService::new(state_dir.clone(), Arc::new(MockHostGateway::default()))
+            .await
+            .unwrap(),
+    );
+    let ui = build_ui_router(service);
+
+    for (path, base) in [
+        ("/portal", "/api/v1/user/plugins/org.lux.payment-economy/ui"),
+        ("/admin", "/api/v1/admin/plugins/org.lux.payment-economy/ui"),
+        (
+            "/admin/user",
+            "/api/v1/admin/plugins/org.lux.payment-economy/ui",
+        ),
+    ] {
+        let (status, _, html) = send_raw(&ui, path, &[("x-lux-plugin-ui-base", base)]).await;
+        assert_eq!(status, StatusCode::OK, "failed to load {path}");
+        assert!(
+            html.contains(&format!(r#"<meta name="lux-ui-base" content="{base}">"#)),
+            "{path} must inject lux-ui-base meta"
+        );
+        assert!(
+            html.contains("X-CSRF-Token")
+                && html.contains("lux_csrf_token")
+                && html.contains("lux_csrf"),
+            "{path} must forward Lux CSRF token on mutating requests"
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(&state_dir);
+}

@@ -29,9 +29,10 @@ const MAX_ID_LENGTH: usize = 256;
 const MAX_TEXT_LENGTH: usize = 1024;
 const EMBY_CLIENT_CACHE_TTL: Duration = Duration::from_secs(300);
 const MAX_CACHED_CLIENTS: usize = 8;
+const MAX_LOOKUP_ITEM_IDS: usize = 100;
 const MAX_GET_RETRIES: usize = 2;
 const MAX_RETRY_AFTER: Duration = Duration::from_secs(5);
-const EMBY_AUTHORIZATION_HEADER: &str = "MediaBrowser Client=\"Lux\", Device=\"Lux Server\", DeviceId=\"lux-emby-migration\", Version=\"0.1.6\"";
+const EMBY_AUTHORIZATION_HEADER: &str = "MediaBrowser Client=\"Lux\", Device=\"Lux Server\", DeviceId=\"lux-emby-migration\", Version=\"0.1.9\"";
 
 #[derive(Debug, Eq, PartialEq)]
 pub enum MigrationInputError {
@@ -93,6 +94,8 @@ pub struct ItemPageRequest {
     pub state_fields: Option<Vec<UserStateField>>,
     #[serde(default)]
     pub source_library_ids: Option<Vec<String>>,
+    #[serde(default)]
+    pub item_ids: Option<Vec<String>>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
@@ -184,6 +187,7 @@ pub struct ConnectionInfo {
     pub server_id: Option<String>,
     pub history_capability: HistoryCapability,
     pub supports_filtered_reads: bool,
+    pub supports_item_id_lookup: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -205,6 +209,8 @@ pub struct MigratableUser {
 #[serde(rename_all = "camelCase")]
 pub struct MigratableLibraryFolder {
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub guid: Option<String>,
     pub name: String,
     pub locations: Vec<String>,
 }
@@ -234,6 +240,8 @@ pub struct MigratableItem {
     pub provider_ids: BTreeMap<String, String>,
     pub parent_id: Option<String>,
     pub series_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub series_name: Option<String>,
     pub season_id: Option<String>,
     pub index_number: Option<i64>,
     pub parent_index_number: Option<i64>,
@@ -511,6 +519,8 @@ struct RawUserQueryPage {
 struct RawLibraryFolder {
     #[serde(rename = "ItemId")]
     item_id: Option<String>,
+    #[serde(rename = "Guid")]
+    guid: Option<String>,
     #[serde(rename = "Name")]
     name: String,
     #[serde(rename = "Locations", default)]
@@ -543,6 +553,8 @@ struct RawItem {
     parent_id: Option<String>,
     #[serde(rename = "SeriesId")]
     series_id: Option<String>,
+    #[serde(rename = "SeriesName")]
+    series_name: Option<String>,
     #[serde(rename = "SeasonId")]
     season_id: Option<String>,
     #[serde(rename = "IndexNumber")]
@@ -809,6 +821,7 @@ pub async fn test_connection(params: Value) -> Result<Value, PluginRpcError> {
         server_id: authenticated.server_id.or(public.server_id),
         history_capability: HistoryCapability::ItemState,
         supports_filtered_reads: true,
+        supports_item_id_lookup: true,
     };
     serde_json::to_value(info).map_err(|_| invalid_response())
 }
@@ -1043,10 +1056,41 @@ async fn list_items_internal(
     let request: ItemPageRequest = serde_json::from_value(params).map_err(|_| invalid_request())?;
     let limit = request.limit.clamp(1, MAX_PAGE_SIZE);
     let user_id = validate_identifier(&request.user_id).map_err(|_| invalid_request())?;
-    if request
-        .source_library_ids
-        .as_deref()
-        .is_some_and(|library_ids| library_ids.is_empty())
+    let item_ids = match request.item_ids {
+        Some(raw_ids) => {
+            if raw_ids.len() > MAX_LOOKUP_ITEM_IDS {
+                return Err(invalid_request());
+            }
+            let mut seen = HashSet::with_capacity(raw_ids.len());
+            let mut validated = Vec::with_capacity(raw_ids.len());
+            for id in raw_ids {
+                let id = validate_identifier(&id)
+                    .map_err(|_| invalid_request())?
+                    .to_owned();
+                if seen.insert(id.clone()) {
+                    validated.push(id);
+                }
+            }
+            Some(validated)
+        }
+        None => None,
+    };
+    if item_ids.as_deref().is_some_and(|ids| ids.is_empty()) {
+        return serde_json::to_value(ItemPage {
+            items: Vec::new(),
+            start_index: request.start_index,
+            total_record_count: Some(0),
+            next_start_index: None,
+            history_capability: HistoryCapability::ItemState,
+        })
+        .map_err(|_| invalid_response());
+    }
+    if !person_favorites
+        && item_ids.is_none()
+        && request
+            .source_library_ids
+            .as_deref()
+            .is_some_and(|library_ids| library_ids.is_empty())
     {
         return serde_json::to_value(ItemPage {
             items: Vec::new(),
@@ -1057,16 +1101,23 @@ async fn list_items_internal(
         })
         .map_err(|_| invalid_response());
     }
-    let source_library_ids = request
-        .source_library_ids
-        .as_deref()
-        .map(|ids| {
-            ids.iter()
-                .map(|id| validate_identifier(id).map(str::to_owned))
-                .collect::<Result<Vec<_>, _>>()
-        })
-        .transpose()
-        .map_err(|_| invalid_request())?;
+    // Person entities in Emby are global rather than children of a virtual
+    // folder; attaching ParentId/AncestorIds returns zero people on real Emby
+    // servers.  Explicit item ID lookups also bypass folder scoping.
+    let source_library_ids = if person_favorites || item_ids.is_some() {
+        None
+    } else {
+        request
+            .source_library_ids
+            .as_deref()
+            .map(|ids| {
+                ids.iter()
+                    .map(|id| validate_identifier(id).map(str::to_owned))
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .transpose()
+            .map_err(|_| invalid_request())?
+    };
     let state_filter = if include_user_data && !person_favorites {
         Some(request.state_filter.ok_or_else(invalid_request)?)
     } else {
@@ -1124,6 +1175,9 @@ async fn list_items_internal(
     }
     if person_favorites {
         query.push(("IsFavorite", "true".to_owned()));
+    }
+    if let Some(item_ids) = item_ids.as_deref() {
+        query.push(("Ids", item_ids.join(",")));
     }
     if let Some(source_library_ids) = source_library_ids.as_deref() {
         if source_library_ids.len() == 1 {
@@ -1260,12 +1314,16 @@ fn map_library_folder(
         Ok(value) => value.to_owned(),
         Err(_) => return Some(Err(invalid_response())),
     };
+    let guid = folder
+        .guid
+        .and_then(|value| validate_identifier(value.trim()).ok().map(str::to_owned));
     let name = match valid_text(&folder.name) {
         Ok(value) => value.to_owned(),
         Err(_) => return Some(Err(invalid_response())),
     };
     Some(Ok(MigratableLibraryFolder {
         id,
+        guid,
         name,
         locations: folder
             .locations
@@ -1298,6 +1356,9 @@ fn map_item(item: RawItem) -> Result<MigratableItem, PluginRpcError> {
         provider_ids,
         parent_id: optional_identifier(item.parent_id)?,
         series_id: optional_identifier(item.series_id)?,
+        series_name: item
+            .series_name
+            .and_then(|value| sanitize_text(&value).ok()),
         season_id: optional_identifier(item.season_id)?,
         index_number: nonnegative_or_none(item.index_number),
         parent_index_number: nonnegative_or_none(item.parent_index_number),
@@ -1612,6 +1673,7 @@ mod response_tests {
     fn maps_virtual_folder_identity_and_locations() {
         let mapped = map_library_folder(RawLibraryFolder {
             item_id: Some("folder-1".to_owned()),
+            guid: None,
             name: "Movies".to_owned(),
             locations: vec!["/media/movies".to_owned()],
         })
@@ -1624,6 +1686,7 @@ mod response_tests {
         assert!(
             map_library_folder(RawLibraryFolder {
                 item_id: None,
+                guid: None,
                 name: "Incomplete".to_owned(),
                 locations: Vec::new(),
             })
@@ -1894,7 +1957,8 @@ mod response_tests {
             let request = String::from_utf8(request).expect("HTTP request");
             assert!(request.contains("IncludeItemTypes=Person"));
             assert!(request.contains("IsFavorite=true"));
-            assert!(request.contains("ParentId=library-1"));
+            assert!(!request.contains("ParentId="));
+            assert!(!request.contains("AncestorIds="));
             assert!(request.contains("EnableUserData=false"));
             let fields = request
                 .split("Fields=")
@@ -1954,6 +2018,128 @@ mod response_tests {
         .expect("empty source scope should be a successful empty page");
 
         assert!(result["items"].as_array().is_some_and(Vec::is_empty));
+    }
+
+    #[test]
+    fn library_folder_mapping_preserves_emby_guid_alongside_item_id() {
+        let folder: RawLibraryFolder = serde_json::from_value(json!({
+            "ItemId": "3",
+            "Guid": "f137a2dd21bbc1b99aa5c0f6bf02a805",
+            "Name": "电影",
+            "Locations": ["/data/movies"]
+        }))
+        .expect("folder fixture should parse");
+        let mapped = map_library_folder(folder)
+            .expect("folder with ItemId should map")
+            .expect("folder should be valid");
+        assert_eq!(mapped.id, "3");
+        assert_eq!(
+            mapped.guid.as_deref(),
+            Some("f137a2dd21bbc1b99aa5c0f6bf02a805")
+        );
+        assert_eq!(mapped.name, "电影");
+    }
+
+    #[tokio::test]
+    async fn list_items_supports_item_ids_lookup_and_preserves_series_name() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("listener");
+        let address = listener.local_addr().expect("listener address");
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.expect("request");
+            let mut request = Vec::new();
+            let mut buffer = [0_u8; 1024];
+            loop {
+                let read = stream.read(&mut buffer).await.expect("request bytes");
+                request.extend_from_slice(&buffer[..read]);
+                if request.windows(4).any(|window| window == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            let request = String::from_utf8(request).expect("HTTP request");
+            assert!(request.contains("Ids=series-1%2Cseries-2"));
+            assert!(!request.contains("ParentId="));
+            let body = r#"{"Items":[{"Id":"series-1","Name":"绝命毒师","Type":"Series","ProductionYear":2008,"ProviderIds":{"Tmdb":"1396"}},{"Id":"ep-1","Name":"第 1 集","Type":"Episode","SeriesId":"series-1","SeriesName":"绝命毒师","ParentIndexNumber":1,"IndexNumber":1}],"TotalRecordCount":2,"StartIndex":0}"#;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            stream
+                .write_all(response.as_bytes())
+                .await
+                .expect("response");
+        });
+
+        let result = list_items(json!({
+            "source": {
+                "baseUrl": format!("http://{address}"),
+                "apiKey": "test-key",
+                "allowPrivateNetwork": true,
+            },
+            "userId": "user-1",
+            "itemIds": ["series-1", "series-2", "series-1"],
+            "sourceLibraryIds": ["ignored-library"],
+        }))
+        .await
+        .expect("item IDs lookup should succeed");
+
+        assert_eq!(result["items"].as_array().map(Vec::len), Some(2));
+        assert_eq!(result["items"][1]["seriesName"], "绝命毒师");
+        server.await.expect("server should finish");
+    }
+
+    #[tokio::test]
+    async fn person_favorites_ignores_empty_source_library_filter() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("listener");
+        let address = listener.local_addr().expect("listener address");
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.expect("request");
+            let mut request = Vec::new();
+            let mut buffer = [0_u8; 1024];
+            loop {
+                let read = stream.read(&mut buffer).await.expect("request bytes");
+                request.extend_from_slice(&buffer[..read]);
+                if request.windows(4).any(|window| window == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            let request = String::from_utf8(request).expect("HTTP request");
+            assert!(request.contains("IncludeItemTypes=Person"));
+            assert!(!request.contains("ParentId="));
+            assert!(!request.contains("AncestorIds="));
+            let body = r#"{"Items":[{"Id":"person-1","Name":"Actor","Type":"Person"}],"TotalRecordCount":1,"StartIndex":0}"#;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            stream
+                .write_all(response.as_bytes())
+                .await
+                .expect("response");
+        });
+
+        let result = person_favorites(json!({
+            "source": {
+                "baseUrl": format!("http://{address}"),
+                "apiKey": "test-key",
+                "allowPrivateNetwork": true,
+            },
+            "userId": "user-1",
+            "sourceLibraryIds": [],
+        }))
+        .await
+        .expect("global person favorites should still query Emby");
+
+        assert_eq!(result["items"].as_array().map(Vec::len), Some(1));
+        assert_eq!(result["items"][0]["id"], "person-1");
+        server.await.expect("server should finish");
     }
 
     #[test]

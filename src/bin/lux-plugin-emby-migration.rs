@@ -17,6 +17,7 @@ use tokio::{
 
 const PLUGIN_ID: &str = "org.lux.emby-migration";
 const PLUGIN_NAME: &str = "Emby 迁移助手";
+const PLUGIN_VERSION: &str = "0.1.9";
 const MAX_CONCURRENT_REQUESTS: usize = 16;
 
 #[tokio::main]
@@ -116,12 +117,13 @@ fn try_handle_lifecycle_request(request: &PluginRequest) -> Option<(PluginRespon
             json!({
                 "id": PLUGIN_ID,
                 "name": PLUGIN_NAME,
-                "version": env!("CARGO_PKG_VERSION"),
+                "version": PLUGIN_VERSION,
                 "apiVersion": 1,
                 "capabilities": [EMBY_MIGRATION_CAPABILITY],
                 "supportedItemTypes": ["Movie", "Series", "Season", "Episode", "Person"],
                 "historyCapability": "ITEM_STATE",
-                "supportsFilteredReads": true
+                "supportsFilteredReads": true,
+                "supportsItemIdLookup": true
             }),
             false,
         ),
@@ -130,7 +132,8 @@ fn try_handle_lifecycle_request(request: &PluginRequest) -> Option<(PluginRespon
                 "available": true,
                 "configured": true,
                 "historyCapability": "ITEM_STATE",
-                "supportsFilteredReads": true
+                "supportsFilteredReads": true,
+                "supportsItemIdLookup": true
             }),
             false,
         ),

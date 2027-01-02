@@ -13,6 +13,7 @@ pub use lux_plugin_protocol as plugin_protocol;
 pub mod probe;
 pub mod remote_url_policy;
 pub mod settings;
+pub mod sha1_probe_cache;
 pub mod strm_probe_policy;
 pub mod tmdb;
 pub mod trakt_nfo;

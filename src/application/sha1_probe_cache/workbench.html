@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <!--LUX_UI_BASE_META-->
+  <title>SHA1 媒体信息缓存工作台</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f17;
+      --surface: #121826;
+      --surface-2: #182132;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #6366f1;
+      --accent-hover: #818cf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+    h1 { margin: 0; font-size: 20px; font-weight: 600; }
+    .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+    .tab {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 7px 14px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .tab.active {
+      background: rgba(99, 102, 241, 0.16);
+      border-color: rgba(99, 102, 241, 0.4);
+      color: #c7d2fe;
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .stat-label { color: var(--muted); font-size: 12px; }
+    .stat-value { font-size: 24px; font-weight: 700; margin-top: 4px; }
+    .stat-sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--text);
+    }
+    .badge.ok { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+    .badge.warn { background: rgba(245, 158, 11, 0.16); color: #fcd34d; }
+    .badge.err { background: rgba(239, 68, 68, 0.16); color: #fca5a5; }
+    .badge.info { background: rgba(99, 102, 241, 0.18); color: #c7d2fe; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    button.btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 7px 14px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    button.btn:hover { background: var(--accent-hover); }
+    button.btn.secondary {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    button.btn.danger {
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
+    input, select {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+    }
+    input[type="text"], input[type="password"], input[type="number"], select {
+      min-width: 180px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    th { color: var(--muted); font-weight: 500; font-size: 12px; }
+    .mono { font-family: var(--mono); font-size: 12px; }
+    pre {
+      background: #070a10;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      overflow: auto;
+      max-height: 360px;
+      font-family: var(--mono);
+      font-size: 12px;
+      margin: 10px 0 0;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 12px; color: var(--muted); }
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 10px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+      display: none;
+      z-index: 50;
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>SHA1 媒体信息缓存工作台</h1>
+      <div class="sub" id="pluginMeta">L0 内存 LRU · L1 本地 SQLite · L2 HexPool 云端共享池</div>
+    </div>
+    <div class="row">
+      <button class="btn secondary" onclick="refreshAll()">刷新状态</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="overview">概览监控</button>
+    <button class="tab" data-tab="events">探测日志</button>
+    <button class="tab" data-tab="nodes">云端节点与策略</button>
+    <button class="tab" data-tab="tools">调试与维护</button>
+  </nav>
+
+  <section id="tab-overview" class="panel active">
+    <div class="grid" id="statGrid"></div>
+    <div class="card">
+      <h2>
+        <span>宿主 HexPool 连接状态</span>
+        <button class="btn secondary" onclick="testNode('HOST_HEXPOOL')">测速 / 拉取池统计</button>
+      </h2>
+      <div id="hostOverviewBox" class="sub">加载中...</div>
+      <div id="hostTestResult" style="margin-top:10px"></div>
+    </div>
+  </section>
+
+  <section id="tab-events" class="panel">
+    <div class="card">
+      <h2>
+        <span>最近探测与回传记录</span>
+        <div class="row">
+          <select id="eventFilter" onchange="loadEvents()">
+            <option value="all">全部事件</option>
+            <option value="hit">仅命中</option>
+            <option value="miss">仅未命中</option>
+            <option value="report">仅回传写入</option>
+          </select>
+          <button class="btn secondary" onclick="loadEvents()">刷新</button>
+        </div>
+      </h2>
+      <table>
+        <thead>
+          <tr>
+            <th>时间</th>
+            <th>类型</th>
+            <th>SHA1</th>
+            <th>结果</th>
+            <th>来源</th>
+            <th>耗时</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="eventsBody"></tbody>
+      </table>
+      <pre id="eventDetailPre" style="display:none"></pre>
+    </div>
+  </section>
+
+  <section id="tab-nodes" class="panel">
+    <div class="card">
+      <h2>查询策略与开关</h2>
+      <div class="row" style="margin-bottom:12px">
+        <div class="field">
+          <label>多节点查询模式</label>
+          <select id="setStrategy">
+            <option value="race">并发竞速（最快命中返回）</option>
+            <option value="fallback">按优先级顺序降级</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>云端超时（毫秒）</label>
+          <input type="number" id="setTimeout" min="500" max="5000" step="100" value="2000">
+        </div>
+      </div>
+      <div class="row" style="margin-bottom:12px">
+        <label><input type="checkbox" id="setUseHost"> 启用宿主 HexPool 代理</label>
+        <label><input type="checkbox" id="setAllowHostSubmit"> 允许向宿主 HexPool 回传</label>
+        <label><input type="checkbox" id="setAllowCloudSubmit"> 全局允许异步回传云端</label>
+      </div>
+      <button class="btn" onclick="saveSettings()">保存策略</button>
+    </div>
+
+    <div class="card">
+      <h2>自定义外部 HexPool 节点</h2>
+      <div class="row" style="margin-bottom:12px">
+        <input type="text" id="nodeName" placeholder="节点名称（如 自建 HexPool）">
+        <input type="text" id="nodeUrl" placeholder="https://pool.example.com" style="min-width:260px">
+        <input type="password" id="nodeToken" placeholder="Bearer Token（可选）">
+        <input type="number" id="nodePriority" value="10" min="1" max="999" style="width:90px" title="优先级（越小越优先）">
+        <label><input type="checkbox" id="nodeSubmit" checked> 允许上报</label>
+        <button class="btn" onclick="addExtraNode()">添加节点</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>名称</th>
+            <th>地址（脱敏）</th>
+            <th>优先级</th>
+            <th>鉴权</th>
+            <th>熔断状态</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="nodesBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="tab-tools" class="panel">
+    <div class="card">
+      <h2>手动 SHA1 缓存诊断</h2>
+      <div class="row">
+        <input type="text" id="lookupSha1" placeholder="输入 40 位十六进制 SHA1" style="min-width:340px" class="mono">
+        <input type="number" id="lookupSize" placeholder="文件大小字节（可选）">
+        <label><input type="checkbox" id="lookupSkipLocal"> 跳过本地直查 L2 云端</label>
+        <button class="btn" onclick="runManualLookup()">立即查询</button>
+      </div>
+      <pre id="lookupPre" style="display:none"></pre>
+    </div>
+
+    <div class="card">
+      <h2>队列与本地缓存维护</h2>
+      <div class="row">
+        <button class="btn" onclick="flushQueue()">立即冲刷云端回传队列</button>
+        <button class="btn danger" onclick="purgeLocal()">清空本地 L0 / L1 缓存</button>
+      </div>
+      <pre id="maintPre" style="display:none"></pre>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const BASE = (document.querySelector('meta[name="lux-ui-base"]')?.content || '').replace(/\/$/, '');
+let state = null;
+let cachedEvents = [];
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3200);
+}
+
+async function api(path, opts = {}) {
+  const resp = await fetch(BASE + path, {
+    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+    ...opts,
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data?.error?.message || `HTTP ${resp.status}`);
+  }
+  return data;
+}
+
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'events') loadEvents();
+  });
+});
+
+function fmtTime(ts) {
+  if (!ts) return '-';
+  return new Date(ts * 1000).toLocaleString();
+}
+
+function renderOverview() {
+  const s = state.stats;
+  const totalHits = (s.l0Hits || 0) + (s.l1Hits || 0) + (s.l2Hits || 0);
+  const totalReq = totalHits + (s.misses || 0);
+  const hitRate = totalReq > 0 ? ((totalHits / totalReq) * 100).toFixed(1) + '%' : '-';
+  document.getElementById('pluginMeta').textContent =
+    `${state.pluginId} v${state.pluginVersion} · L0 内存 LRU · L1 本地 SQLite · L2 HexPool 云端共享池`;
+
+  document.getElementById('statGrid').innerHTML = [
+    { label: '综合命中率', value: hitRate, sub: `总查询 ${totalReq} · 命中 ${totalHits}` },
+    { label: '分层命中 (L0 / L1 / L2)', value: `${s.l0Hits} / ${s.l1Hits} / ${s.l2Hits}`, sub: `未命中 ${s.misses}` },
+    { label: '本地缓存条目 (L1)', value: s.l1Entries, sub: `L0 热缓存 ${s.l0Entries} / ${s.l0Capacity}` },
+    { label: '待回传云端队列', value: s.uploadQueueDepth, sub: `成功 ${s.uploadsSucceeded} · 失败 ${s.uploadsFailed}` },
+    { label: '收到回传回调', value: s.reportsReceived, sub: 'media.probe.report' },
+  ].map(c => `<div class="card"><div class="stat-label">${esc(c.label)}</div><div class="stat-value">${esc(c.value)}</div><div class="stat-sub">${esc(c.sub)}</div></div>`).join('');
+
+  const h = state.hostStatus;
+  let badge = '<span class="badge warn">纯 Lux 模式（无内置 Hexgate）</span>';
+  if (h.available && h.configured && h.canLookup) {
+    badge = '<span class="badge ok">已自动继承宿主 HexPool</span>';
+  } else if (h.available) {
+    badge = '<span class="badge warn">宿主 HexPool 未配置或未就绪</span>';
+  }
+  const circuit = state.hostCircuitOpenUntil
+    ? `<span class="badge err">熔断冷却中至 ${esc(fmtTime(state.hostCircuitOpenUntil))}</span>`
+    : `<span class="badge info">连续失败 ${state.hostCircuitFailures}</span>`;
+  document.getElementById('hostOverviewBox').innerHTML = `
+    <div class="row" style="margin-bottom:8px">${badge} ${circuit}</div>
+    <div class="mono">地址：${esc(h.poolUrlMasked || '-')} · 节点：${esc(h.nodeName || h.nodeId || '-')} · 审批：${esc(h.approvalStatus || '-')} · 查询：${h.canLookup ? '可用' : '不可用'} · 上报：${h.canSubmit ? '可用' : '只读/不可用'}</div>
+    ${h.error ? `<div class="sub" style="color:#fca5a5;margin-top:6px">说明：${esc(h.error)}</div>` : ''}
+  `;
+}
+
+function renderSettingsAndNodes() {
+  const cfg = state.settings;
+  document.getElementById('setStrategy').value = cfg.strategy || 'race';
+  document.getElementById('setTimeout').value = cfg.cloudTimeoutMs || 2000;
+  document.getElementById('setUseHost').checked = !!cfg.useHostHexpool;
+  document.getElementById('setAllowHostSubmit').checked = !!cfg.allowHostSubmit;
+  document.getElementById('setAllowCloudSubmit').checked = !!cfg.allowCloudSubmit;
+
+  const nodes = state.extraNodes || [];
+  const tbody = document.getElementById('nodesBody');
+  if (!nodes.length) {
+    tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted)">暂无自定义外部节点（融合版默认复用宿主 HexPool；纯 Lux 版可在此添加外部 HexPool 节点）</td></tr>';
+    return;
+  }
+  tbody.innerHTML = nodes.map(n => `
+    <tr>
+      <td>${esc(n.name)} ${n.enabled ? '' : '<span class="badge warn">已停用</span>'}</td>
+      <td class="mono">${esc(n.baseUrlMasked)}</td>
+      <td>${esc(n.priority)}</td>
+      <td>${n.tokenConfigured ? '<span class="badge ok">已配置 Token</span>' : '<span class="badge">无 Token</span>'} · ${n.allowSubmit ? '可读写' : '仅只读'}</td>
+      <td>${n.circuitOpenUntil ? `<span class="badge err">熔断至 ${esc(fmtTime(n.circuitOpenUntil))}</span>` : '<span class="badge ok">正常</span>'}</td>
+      <td class="row">
+        <button class="btn secondary" onclick="testNode('${esc(n.id)}')">测速</button>
+        <button class="btn danger" onclick="deleteNode('${esc(n.id)}')">删除</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function renderEvents(events) {
+  cachedEvents = events || [];
+  const tbody = document.getElementById('eventsBody');
+  if (!cachedEvents.length) {
+    tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted)">暂无探测事件记录</td></tr>';
+    return;
+  }
+  tbody.innerHTML = cachedEvents.map((ev, idx) => {
+    const cls = ev.outcome === 'hit' ? 'ok' : (ev.outcome === 'report' ? 'info' : 'warn');
+    return `
+      <tr>
+        <td class="mono">${esc(fmtTime(ev.ts))}</td>
+        <td>${esc(ev.eventType)}</td>
+        <td class="mono">${esc(ev.sha1.slice(0, 12))}…</td>
+        <td><span class="badge ${cls}">${esc(ev.outcome)}</span></td>
+        <td class="mono">${esc(ev.source)}</td>
+        <td>${esc(ev.latencyMs)} ms</td>
+        <td>${ev.media ? `<button class="btn secondary" onclick="showEventDetail(${idx})">查看流信息</button>` : '-'}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function showEventDetail(idx) {
+  const ev = cachedEvents[idx];
+  const pre = document.getElementById('eventDetailPre');
+  pre.style.display = 'block';
+  pre.textContent = JSON.stringify(ev, null, 2);
+}
+
+async function refreshAll() {
+  try {
+    state = await api('/api/bootstrap');
+    renderOverview();
+    renderSettingsAndNodes();
+    renderEvents(state.recentEvents);
+  } catch (err) {
+    showToast('加载失败: ' + err.message);
+  }
+}
+
+async function loadEvents() {
+  try {
+    const filter = document.getElementById('eventFilter').value;
+    const data = await api(`/api/events?outcome=${encodeURIComponent(filter)}&limit=100`);
+    renderEvents(data.events);
+  } catch (err) {
+    showToast('刷新日志失败: ' + err.message);
+  }
+}
+
+async function saveSettings() {
+  try {
+    const payload = {
+      strategy: document.getElementById('setStrategy').value,
+      cloudTimeoutMs: Number(document.getElementById('setTimeout').value) || 2000,
+      useHostHexpool: document.getElementById('setUseHost').checked,
+      allowHostSubmit: document.getElementById('setAllowHostSubmit').checked,
+      allowCloudSubmit: document.getElementById('setAllowCloudSubmit').checked,
+    };
+    await api('/api/settings', { method: 'PUT', body: JSON.stringify(payload) });
+    showToast('策略已保存');
+    await refreshAll();
+  } catch (err) {
+    showToast('保存失败: ' + err.message);
+  }
+}
+
+async function addExtraNode() {
+  try {
+    const payload = {
+      name: document.getElementById('nodeName').value,
+      baseUrl: document.getElementById('nodeUrl').value,
+      token: document.getElementById('nodeToken').value || null,
+      priority: Number(document.getElementById('nodePriority').value) || 10,
+      enabled: true,
+      allowSubmit: document.getElementById('nodeSubmit').checked,
+    };
+    await api('/api/nodes', { method: 'POST', body: JSON.stringify(payload) });
+    document.getElementById('nodeName').value = '';
+    document.getElementById('nodeUrl').value = '';
+    document.getElementById('nodeToken').value = '';
+    showToast('节点已添加');
+    await refreshAll();
+  } catch (err) {
+    showToast('添加失败: ' + err.message);
+  }
+}
+
+async function deleteNode(id) {
+  try {
+    await api('/api/nodes/' + encodeURIComponent(id), { method: 'DELETE' });
+    showToast('节点已删除');
+    await refreshAll();
+  } catch (err) {
+    showToast('删除失败: ' + err.message);
+  }
+}
+
+async function testNode(nodeId) {
+  try {
+    const res = await api('/api/nodes/test', { method: 'POST', body: JSON.stringify({ nodeId }) });
+    if (res.ok && res.stats) {
+      const msg = `连通正常 (${res.latencyMs}ms) · 总条目 ${res.stats.totalEntries} · 已共识 ${res.stats.verifiedEntries} · 累计命中 ${res.stats.totalHits}`;
+      showToast(msg);
+      if (nodeId === 'HOST_HEXPOOL') {
+        document.getElementById('hostTestResult').innerHTML = `<span class="badge ok">${esc(msg)}</span>`;
+      }
+    } else {
+      const msg = `测速失败 (${res.latencyMs}ms): ${res.error || '未知错误'}`;
+      showToast(msg);
+      if (nodeId === 'HOST_HEXPOOL') {
+        document.getElementById('hostTestResult').innerHTML = `<span class="badge err">${esc(msg)}</span>`;
+      }
+    }
+  } catch (err) {
+    showToast('测速异常: ' + err.message);
+  }
+}
+
+async function runManualLookup() {
+  try {
+    const sha1 = document.getElementById('lookupSha1').value.trim();
+    const sizeVal = document.getElementById('lookupSize').value.trim();
+    const payload = {
+      sha1,
+      fileSize: sizeVal ? Number(sizeVal) : null,
+      skipLocal: document.getElementById('lookupSkipLocal').checked,
+    };
+    const res = await api('/api/tools/lookup', { method: 'POST', body: JSON.stringify(payload) });
+    const pre = document.getElementById('lookupPre');
+    pre.style.display = 'block';
+    pre.textContent = JSON.stringify(res, null, 2);
+    showToast(res.hit ? `命中 ${res.tier} (${res.latencyMs}ms)` : `未命中 (${res.latencyMs}ms)`);
+  } catch (err) {
+    showToast('查询失败: ' + err.message);
+  }
+}
+
+async function flushQueue() {
+  try {
+    const res = await api('/api/tools/flush-queue', { method: 'POST', body: '{}' });
+    const pre = document.getElementById('maintPre');
+    pre.style.display = 'block';
+    pre.textContent = JSON.stringify(res, null, 2);
+    showToast(`冲刷完成：成功 ${res.succeeded}，剩余 ${res.remaining}`);
+    await refreshAll();
+  } catch (err) {
+    showToast('冲刷失败: ' + err.message);
+  }
+}
+
+async function purgeLocal() {
+  if (!confirm('确认清空本地 L0 内存与 L1 SQLite 缓存？不影响云端共享池。')) return;
+  try {
+    const res = await api('/api/tools/purge-local', { method: 'POST', body: '{}' });
+    const pre = document.getElementById('maintPre');
+    pre.style.display = 'block';
+    pre.textContent = JSON.stringify(res, null, 2);
+    showToast(`已清空本地缓存 ${res.removed} 条`);
+    await refreshAll();
+  } catch (err) {
+    showToast('清空失败: ' + err.message);
+  }
+}
+
+refreshAll();
+</script>
+</body>
+</html>

@@ -56,7 +56,7 @@
   {
     "id": "org.lux.emby-migration",
     "binary": "lux-plugin-emby-migration",
-    "version": "0.1.8",
+    "version": "0.1.9",
     "manifest": "manifests/org.lux.emby-migration.json"
   },
   {
@@ -116,7 +116,7 @@
   {
     "id": "org.lux.payment-economy",
     "binary": "lux-plugin-payment-economy",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "manifest": "manifests/org.lux.payment-economy.json"
   },
   {
@@ -124,5 +124,11 @@
     "binary": "lux-plugin-ff-cache-probe",
     "version": "0.1.0",
     "manifest": "manifests/org.lux.ff-cache-probe.json"
+  },
+  {
+    "id": "org.lux.sha1-probe-cache",
+    "binary": "lux-plugin-sha1-probe-cache",
+    "version": "0.1.0",
+    "manifest": "manifests/org.lux.sha1-probe-cache.json"
   }
 ]
